@@ -48,9 +48,14 @@ async function verifyRestoreAndRetranslate({
 	await click(neighbor.tabId, "context-menu");
 	await ready(neighbor.page);
 	const firstText = await page.locator("main > p").textContent();
+	const narrow = { width: 700, height: 800 };
+	const wide = { width: 1000, height: 800 };
+	await page.setViewportSize(narrow);
+	await page.addStyleTag({
+		content: "@media (max-width: 800px) { main { display: grid; } }",
+	});
 	await page.evaluate(() => {
 		const main = document.querySelector("main");
-		main.style.display = "grid";
 		const input = document.createElement("input");
 		input.id = "restore-preserved-input";
 		main.append(input);
@@ -164,9 +169,22 @@ async function verifyRestoreAndRetranslate({
 	await page.waitForTimeout(650);
 	assert.equal(mock.getResponseRequestCount(), restoredRequestCount);
 	assert.equal(await page.locator(NOTE).count(), 0);
+	await page.setViewportSize(wide);
 	await click(tabId, "toolbar");
-	await waitFor(async () => (await page.locator(READY).count()) === 2);
+	const siblingNotes = page.locator(`main > p + ${READY}`);
+	const nestedNotes = page.locator(`main > p > ${READY}`);
+	await waitFor(async () => (await siblingNotes.count()) === 2);
 	assert.notEqual((await session(tabId)).sessionId, oldSession);
+	await page.setViewportSize(narrow);
+	await waitFor(async () => (await nestedNotes.count()) === 2, {
+		timeoutMessage:
+			"Ready notes must move into their sources when the restored and retranslated page switches to grid.",
+	});
+	await page.setViewportSize(wide);
+	await waitFor(async () => (await siblingNotes.count()) === 2, {
+		timeoutMessage:
+			"Ready notes must move back beside their sources when the page leaves grid.",
+	});
 	await click(tabId, "restore");
 	await page.locator(NOTE).first().waitFor({ state: "detached" });
 

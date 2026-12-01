@@ -1118,7 +1118,6 @@ export function createContentRenderer(options = {}) {
 			}
 			restoreSplitContainers();
 			clearDebugPanel();
-			window.removeEventListener?.("resize", reconcileNotePlacements);
 		});
 		return changed;
 	}
