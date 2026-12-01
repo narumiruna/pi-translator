@@ -186,6 +186,8 @@ const DEFAULT_SETTINGS = Object.freeze({
 	userPromptTemplate: DEFAULT_USER_PROMPT_TEMPLATE,
 	translationAppearance: AppearanceApi.DEFAULT_TRANSLATION_APPEARANCE,
 	showTranslationDebugInfo: false,
+	showRestorePageMenu: true,
+	togglePageTranslationOnAction: false,
 	selectionPanelPositionMode: "near-selection",
 	youtubeSubtitleDisplayMode: "translation-only",
 	targetLanguage: "Traditional Chinese (Taiwan)",
@@ -275,6 +277,9 @@ function validateSettings(input) {
 		showTranslationDebugInfo: normalizeShowTranslationDebugInfo(
 			merged.showTranslationDebugInfo,
 		),
+		showRestorePageMenu: merged.showRestorePageMenu !== false,
+		togglePageTranslationOnAction:
+			merged.togglePageTranslationOnAction === true,
 		selectionPanelPositionMode: normalizeSelectionPanelPositionMode(
 			merged.selectionPanelPositionMode,
 		),

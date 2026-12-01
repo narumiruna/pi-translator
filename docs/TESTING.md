@@ -438,6 +438,23 @@ These checks are separate from automated-plan completion:
 5. Start translating again and close the tab before the run finishes
 6. Confirm the extension does not show a hard failure for the closed tab and other tabs continue working normally
 
+## Restore the original page
+
+1. Load the updated extension in desktop Chrome.
+2. In a fresh profile, configure a provider or use the local test API, then open a translatable HTTP or HTTPS page.
+3. Right-click an empty area and confirm that **Translate entire page** and **Restore original page** are available.
+4. Choose **Translate entire page**.
+   - While translation is in progress, choose **Restore original page**.
+   - Confirm ready notes and loading placeholders are removed, the tab stays on the same document, and scrolling does not start new requests.
+5. Verify that two physical toolbar clicks start translation again with the toolbar toggle off.
+6. Open **Settings → Advanced**.
+   - Turn off **Show “Restore original page” in the context menu**, turn on **Toggle translation with the toolbar button**, and choose **Save Settings**.
+   - Without reloading the extension, confirm the restore item is hidden and **Translate entire page** is still available.
+7. Translate from the context menu, then physically click the extension icon twice.
+   - The first click restores the current page; the second translates it again.
+   - Confirm another translated tab and an open selection translation panel stay unchanged.
+8. Turn the restore menu back on, save, and confirm it appears without reloading the extension.
+
 ## Error handling
 
 1. Remove the selected provider credential and click the extension icon
@@ -479,6 +496,7 @@ npm run e2e:youtube -- --fixture-only
 The suites use temporary Chromium profiles and synthetic credentials.
 The page lifecycle suite includes a real 120-second wait; allow a 300-second command timeout.
 It dispatches through the packaged worker's registered Chrome action and context-menu Event bindings, not the translation automation message.
+It verifies that restore aborts a stalled transport, removes notes only from the current tab, and still works when only an eligible child frame has translations after the worker restarts.
 This checks listener wiring but does not operate Chrome's physical toolbar or native context-menu UI.
 The layout suite exercises source runtime code; the extension suites load the production artifact.
 

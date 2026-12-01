@@ -32,6 +32,7 @@ export function createContentRenderer(options = {}) {
 		setSourceTranslated,
 		setSourceQueued,
 		collectPageItems,
+		restoreSplitContainers,
 		activatePageTranslationSession,
 		applyYoutubeControlState,
 		recordYoutubeDiagnostic,
@@ -517,6 +518,14 @@ export function createContentRenderer(options = {}) {
 				"initial-extraction",
 				`Found ${extraction.totalSegments} caption source(s); ${extraction.items?.length || 0} pending item(s)`,
 			);
+		}
+
+		if (
+			!extraction.totalSegments &&
+			!extraction.items?.length &&
+			!extraction.keepAlive
+		) {
+			clearPendingTranslations();
 		}
 
 		return extraction;
@@ -1086,6 +1095,34 @@ export function createContentRenderer(options = {}) {
 		return { cleared: notes.length };
 	}
 
+	function hasPageTranslations() {
+		return Boolean(document.querySelector(`[${ROOT_ATTR}="note"]`));
+	}
+
+	function restoreOriginalPage() {
+		const changed = pageState.pageTranslation.active || hasPageTranslations();
+		pageState.pageTranslation.active = false;
+		pageState.pageTranslation.sessionId = "";
+		pageState.pageTranslation.targetLanguage = "";
+		pageState.debug.enabled = false;
+
+		withObserverPaused(() => {
+			for (const note of document.querySelectorAll(`[${ROOT_ATTR}="note"]`)) {
+				note.remove();
+			}
+			for (const source of document.querySelectorAll(`[${SOURCE_ATTR}]`)) {
+				setSourceTranslated(source, false);
+				source.removeAttribute(SOURCE_ATTR);
+				source.removeAttribute(QUEUED_ATTR);
+				source.removeAttribute(STALE_ATTR);
+			}
+			restoreSplitContainers();
+			clearDebugPanel();
+			window.removeEventListener?.("resize", reconcileNotePlacements);
+		});
+		return changed;
+	}
+
 	function getToastLayer() {
 		ensureStyles();
 		let layer = document.querySelector(`[${ROOT_ATTR}="toast-layer"]`);
@@ -1136,6 +1173,7 @@ export function createContentRenderer(options = {}) {
 		cleanupRendering,
 		getDebugProfileLabel,
 		getNoteElementTagName,
+		hasPageTranslations,
 		insertNoteForTarget,
 		isSafeNoteInsertionTarget: _isSafeNoteInsertionTarget,
 		renderExtractionDebugPanel,
@@ -1144,6 +1182,7 @@ export function createContentRenderer(options = {}) {
 		renderSelectionError,
 		renderSelectionPlaceholder,
 		renderSelectionTranslation,
+		restoreOriginalPage,
 		showToast,
 		startPageTranslationSession,
 		shouldAppendNoteInsideTarget,

@@ -12,6 +12,7 @@ const {
 	saveOptions,
 	waitFor,
 } = require("./lib/extension-test-helpers.cjs");
+const { runPageRestoreCases } = require("./lib/page-restore.cjs");
 
 async function main() {
 	process.env.PLAYWRIGHT_ENV_FILE = "/dev/null";
@@ -27,7 +28,11 @@ async function main() {
 	});
 	let run;
 	try {
-		run = await launchExtensionContext(config, [`${server.origin}/*`]);
+		run = await launchExtensionContext(config, [
+			`${server.origin}/*`,
+			"https://antirez.com/*",
+			"https://disqus.com/*",
+		]);
 		assert.equal(run.isTemporaryUserDataDir, true);
 		await saveOptions(run.context, run.extensionId, config);
 		const worker = run.context
@@ -64,7 +69,13 @@ async function main() {
 					if (kind === "toolbar") chrome.action.onClicked.dispatch(tab);
 					else
 						chrome.contextMenus.onClicked.dispatch(
-							{ menuItemId: "translate-page", frameId: 0 },
+							{
+								menuItemId:
+									kind === "restore"
+										? "restore-original-page"
+										: "translate-page",
+								frameId: 0,
+							},
 							tab,
 						);
 				},
@@ -348,6 +359,17 @@ async function main() {
 			"Packaged page deadline: five real stalled SSE transports closed after 120 seconds; queued source translated.",
 		);
 		await page.close();
+		await runPageRestoreCases({
+			click,
+			config,
+			context: run.context,
+			extensionId: run.extensionId,
+			mock,
+			openFixture,
+			ready,
+			session,
+			worker,
+		});
 	} finally {
 		await closeExtensionContext(run);
 		await mock.close();

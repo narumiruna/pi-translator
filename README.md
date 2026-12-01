@@ -63,6 +63,8 @@ The options interface uses locally bundled React and Radix Themes, Colors, Icons
 | Reading Appearance | Calm Reading, Minimal, and High Contrast presets plus font, size, spacing, surface, accent, label, animation, and separate light/dark colors |
 | Selection Panel Appearance | Independent width, font size, line height, radius, opacity, position, and light/dark colors |
 | YouTube Subtitle Display | **Original and translation** keeps each native cue visible with its matching translation; **Translation only** hides that cue after its translation is ready |
+| Show “Restore original page” in the context menu | Show the right-click command to remove page translations and stop pending work (on by default) |
+| Toggle translation with the toolbar button | Click again to restore the original page, even while translation is in progress (off by default) |
 | Disabled Domains | One domain per line; translation is silently skipped on matching hostnames |
 
 The Appearance tab previews changes without saving and warns when translation text/background contrast is below WCAG AA. An unsaved-state label distinguishes previewed values from applied settings. **Reset Appearance** changes only the preview until **Save Settings** is used. Saved appearance changes apply the next time a page or selection is translated; existing rendered translations are not updated proactively.
@@ -94,6 +96,11 @@ PDF bytes stay in the browser, while extracted text is sent to the configured tr
 1. Open any `http://` or `https://` page
 2. Click the extension icon, or right-click a blank area and choose **Translate entire page**
 3. Translations appear below each original text block as the content enters the viewport
+4. Right-click a blank area and choose **Restore original page** to remove the translations and stop page translation without reloading
+
+In **Settings → Advanced**, you can hide the restore command or make the toolbar button alternate between translating and restoring the current page.
+Choose **Save Settings** to apply these independent preferences.
+Restore does not affect selected-text translations, the YouTube subtitle control, or the PDF Reader.
 
 ### Translate a PDF
 

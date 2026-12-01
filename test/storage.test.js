@@ -41,6 +41,25 @@ function createQuotaSettings(bytes, text = "x") {
 	return settings;
 }
 
+test("page restore preferences fall back to defaults unless saved as booleans", () => {
+	for (const source of [
+		{},
+		{ showRestorePageMenu: 0, togglePageTranslationOnAction: "true" },
+	]) {
+		const { showRestorePageMenu, togglePageTranslationOnAction } =
+			validateSettings(source).settings;
+		assert.equal(showRestorePageMenu, true);
+		assert.equal(togglePageTranslationOnAction, false);
+	}
+	const { showRestorePageMenu, togglePageTranslationOnAction } =
+		validateSettings({
+			showRestorePageMenu: false,
+			togglePageTranslationOnAction: true,
+		}).settings;
+	assert.equal(showRestorePageMenu, false);
+	assert.equal(togglePageTranslationOnAction, true);
+});
+
 test("settings quota counts the complete UTF-8 key and serialized item at 8192 bytes", () => {
 	for (const text of ["x", "漢", "🙂", '"\\\nx']) {
 		// Escaped characters must be measured after JSON serialization too.

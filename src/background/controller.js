@@ -527,6 +527,81 @@ export function createBackgroundController(options = {}) {
 		}
 	}
 
+	function canRestorePage(tab) {
+		return Boolean(
+			tab?.id &&
+				isSupportedPage(tab.url) &&
+				SiteProfiles.resolveSiteProfile?.(new URL(tab.url).hostname)?.id !==
+					"youtube",
+		);
+	}
+
+	async function getPageFrameIds(tab, known = []) {
+		const frames = await discoverEmbeddedPageFrames(tab.id, tab.url, {
+			interactive: false,
+		});
+		return new Set([0, ...known, ...frames.map(({ frameId }) => frameId)]);
+	}
+
+	async function sendPageFrameMessage(tabId, frameId, message) {
+		try {
+			return await chrome.tabs.sendMessage(
+				tabId,
+				message,
+				getFrameMessageOptions(frameId),
+			);
+		} catch (error) {
+			if (!isTabMessageDisconnectError(error)) throw error;
+			return null;
+		}
+	}
+
+	async function hasPageTranslation(tab, isCurrent) {
+		if (!canRestorePage(tab)) return false;
+		if (
+			pageStartups.has(tab.id) ||
+			pageTranslationQueue.getFrameIds(tab.id).length > 0
+		) {
+			return true;
+		}
+
+		const frames = await getPageFrameIds(tab);
+		if (!isCurrent()) return false;
+		const states = await Promise.all(
+			Array.from(frames, (frameId) =>
+				sendPageFrameMessage(
+					tab.id,
+					frameId,
+					Messages.getPageTranslationState(),
+				),
+			),
+		);
+		return states.some((state) => state?.active);
+	}
+
+	async function restoreOriginalPage(tab, isCurrent) {
+		if (!canRestorePage(tab) || !isCurrent()) return;
+		const known = pageTranslationQueue.getFrameIds(tab.id);
+		const hadWork = pageStartups.has(tab.id) || known.length > 0;
+
+		removePageTranslationState(tab.id);
+		const frames = await getPageFrameIds(tab, known);
+		if (!isCurrent()) return;
+		const results = await Promise.all(
+			Array.from(frames, (frameId) =>
+				sendPageFrameMessage(tab.id, frameId, Messages.restoreOriginalPage()),
+			),
+		);
+		if (isCurrent() && (hadWork || results.some((result) => result?.changed))) {
+			setBadge(tab.id, "");
+			await sendPageFrameMessage(
+				tab.id,
+				0,
+				Messages.showToast({ message: "Original page restored." }),
+			);
+		}
+	}
+
 	async function translatePage(tab, internal = {}) {
 		if (!tab?.id) return runPageTranslationStartup(tab, internal);
 		if (!internal.signal) {
@@ -578,6 +653,7 @@ export function createBackgroundController(options = {}) {
 
 	async function runPageTranslationStartup(tab, internal) {
 		const check = () => internal.signal?.throwIfAborted();
+		if (internal.ready) await internal.ready;
 		check();
 		logger?.info("page-translation-start", { tabId: tab?.id });
 		if (!tab?.id || !isSupportedPage(tab.url)) {
@@ -1333,8 +1409,10 @@ export function createBackgroundController(options = {}) {
 
 	return {
 		handleRuntimeMessage,
+		hasPageTranslation,
 		pageTranslationQueue,
 		removePageTranslationState,
+		restoreOriginalPage,
 		setupContextMenus,
 		translatePage,
 		translateSelection,

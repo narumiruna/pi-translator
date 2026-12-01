@@ -4,6 +4,7 @@ const CONTENT_SCRIPT_READY_INTERVAL_MS = 100;
 const MENU_OPEN_PDF = "open-pdf-reader";
 const MENU_TRANSLATE_PAGE = "translate-page";
 const MENU_TRANSLATE_SELECTION = "translate-selection";
+const MENU_RESTORE_ORIGINAL_PAGE = "restore-original-page";
 
 export function createBackgroundPlatform(options = {}) {
 	const {
@@ -16,7 +17,7 @@ export function createBackgroundPlatform(options = {}) {
 		SiteProfiles,
 		sleep = (delay) => new Promise((resolve) => setTimeout(resolve, delay)),
 	} = options;
-	let contextMenusSetupPromise = null;
+	let contextMenusSetupPromise = Promise.resolve();
 	function isSupportedPage(url) {
 		return /^https?:\/\//i.test(String(url || ""));
 	}
@@ -259,8 +260,13 @@ export function createBackgroundPlatform(options = {}) {
 			.catch(() => {});
 	}
 
-	function discoverEmbeddedPageFrames(tabId, pageUrl) {
+	function discoverEmbeddedPageFrames(
+		tabId,
+		pageUrl,
+		{ interactive = true } = {},
+	) {
 		return EmbeddedFrames.discoverEmbeddedFrames({
+			interactive,
 			pageUrl,
 			permissions: chrome.permissions,
 			scripting: chrome.scripting,
@@ -360,11 +366,19 @@ export function createBackgroundPlatform(options = {}) {
 	}
 
 	async function doSetupContextMenus() {
+		const { showRestorePageMenu } = await Settings.getSettings();
 		await removeAllContextMenus();
 		await createOrUpdateContextMenu({
 			id: MENU_TRANSLATE_PAGE,
 			title: "Translate entire page",
 			contexts: ["page"],
+		});
+		await createOrUpdateContextMenu({
+			id: MENU_RESTORE_ORIGINAL_PAGE,
+			title: "Restore original page",
+			contexts: ["page"],
+			documentUrlPatterns: ["http://*/*", "https://*/*"],
+			visible: showRestorePageMenu,
 		});
 		await createOrUpdateContextMenu({
 			id: MENU_TRANSLATE_SELECTION,
@@ -379,13 +393,9 @@ export function createBackgroundPlatform(options = {}) {
 	}
 
 	function setupContextMenus() {
-		if (!contextMenusSetupPromise) {
-			contextMenusSetupPromise = doSetupContextMenus().finally(() => {
-				contextMenusSetupPromise = null;
-			});
-		}
-
-		return contextMenusSetupPromise;
+		const setup = contextMenusSetupPromise.then(doSetupContextMenus);
+		contextMenusSetupPromise = setup.catch(() => {});
+		return setup;
 	}
 
 	return {
