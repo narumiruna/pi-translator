@@ -36,6 +36,20 @@ PLAYWRIGHT_HEADLESS=1 npm run e2e:options
 
 ![Settings setup in dark mobile mode](images/radix-options-dark-mobile.png)
 
+## Restore Page Regression Coverage
+
+```bash
+PLAYWRIGHT_HEADLESS=1 node e2e/page-lifecycle.cjs
+```
+
+The suite uses the packaged extension, local page and iframe fixtures, and a mock API.
+It exercises the toolbar and restore menu handlers, cancels a stalled translation stream, rejects a stale update, and confirms that restore preserves the original document, selection panel, and other tabs.
+After restore and retranslation, it resizes the page between normal flow and CSS Grid and checks that notes move with their sources.
+It also verifies rapid toolbar toggling and restore of an embedded translation after the extension worker restarts.
+Allow at least 300 seconds for the whole script, including the existing two-minute deadline test.
+Screenshots `restore-page-translated.png` and `restore-page-original.png` are in `e2e-artifacts/`.
+Verify the visible browser controls with the [native Chrome steps](TESTING.md#restore-the-original-page).
+
 ## PDF Reader Regression Coverage
 
 ```bash

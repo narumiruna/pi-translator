@@ -76,6 +76,22 @@ test("thinking edits are isolated drafts and participate in dirty state", () => 
 	assert.equal(createOptionsDraft(updated).thinkingLevel, "high");
 });
 
+test("page restore preferences are independent draft edits", () => {
+	const saved = createOptionsDraft({});
+	const noMenu = updateDraftField(saved, "showRestorePageMenu", false);
+	const toggle = updateDraftField(saved, "togglePageTranslationOnAction", true);
+	assert.equal(noMenu.togglePageTranslationOnAction, false);
+	assert.equal(toggle.showRestorePageMenu, true);
+	assert.ok(isOptionsDraftDirty(noMenu, saved));
+	assert.ok(isOptionsDraftDirty(toggle, saved));
+	assert.ok(
+		!isOptionsDraftDirty(
+			updateDraftField(noMenu, "showRestorePageMenu", true),
+			saved,
+		),
+	);
+});
+
 test("appearance presets replace inline values but preserve selection customization", () => {
 	const draft = createOptionsDraft(
 		createValidSettings({

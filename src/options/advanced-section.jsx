@@ -7,9 +7,27 @@ function AdvancedSection({ draft, onField }) {
 			id="advanced-section-title"
 			icon={MixerHorizontalIcon}
 			title="Advanced"
-			description="Choose where translation runs and what diagnostic details you see."
+			description="Choose how to start and restore page translation, where it runs, and what diagnostic details you see."
 		>
 			<div className="field-stack">
+				<CheckboxField
+					checked={draft.showRestorePageMenu}
+					id="show-restore-page-menu"
+					label="Show “Restore original page” in the context menu"
+					note="Add a right-click command that removes page translations and stops pending work without reloading."
+					onChange={(event) =>
+						onField("showRestorePageMenu", event.target.checked)
+					}
+				/>
+				<CheckboxField
+					checked={draft.togglePageTranslationOnAction}
+					id="toggle-page-translation-on-action"
+					label="Toggle translation with the toolbar button"
+					note="Click to translate the current page. Click again to restore it, even if translation is still running."
+					onChange={(event) =>
+						onField("togglePageTranslationOnAction", event.target.checked)
+					}
+				/>
 				<CheckboxField
 					checked={draft.showTranslationDebugInfo}
 					id="show-translation-debug-info"

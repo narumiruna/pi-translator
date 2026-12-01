@@ -104,6 +104,12 @@ function createPageTranslationQueue(options = {}) {
 		}
 	}
 
+	function getFrameIds(tabId) {
+		return Array.from(sessions.values())
+			.filter((session) => session.tabId === tabId)
+			.map((session) => session.frameId);
+	}
+
 	function getTranslatedCount(tabId) {
 		let count = 0;
 
@@ -306,6 +312,7 @@ function createPageTranslationQueue(options = {}) {
 		create,
 		enqueue,
 		get,
+		getFrameIds,
 		getTranslatedCount,
 		markTranslated,
 		remove,

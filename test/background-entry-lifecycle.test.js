@@ -10,6 +10,8 @@ async function loadEntry(options = {}) {
 	const controller = {
 		translatePage: vi.fn(),
 		translateSelection: vi.fn(),
+		hasPageTranslation: vi.fn(async () => false),
+		restoreOriginalPage: vi.fn(async () => {}),
 		removePageTranslationState: vi.fn(),
 		setupContextMenus: vi.fn(async () => {}),
 	};
@@ -34,6 +36,10 @@ async function loadEntry(options = {}) {
 		}),
 	}));
 	const chrome = {
+		storage: {
+			onChanged: event(),
+			sync: { get: vi.fn(async () => ({ settings: options.settings || {} })) },
+		},
 		runtime: {
 			id: "extension",
 			onInstalled: event(),
@@ -123,11 +129,18 @@ test("actions wait for trusted-storage initialization before translation", async
 		id: 7,
 		url: "https://example.invalid/article",
 	});
-	await Promise.resolve();
-	assert.equal(f.controller.translatePage.mock.calls.length, 0);
+	let proceeded = false;
+	f.controller.translatePage.mockImplementation(async (_tab, { ready }) => {
+		await ready;
+		proceeded = true;
+	});
+	await vi.waitFor(() =>
+		assert.equal(f.controller.translatePage.mock.calls.length, 1),
+	);
+	assert.equal(proceeded, false);
 	ready();
 	await pending;
-	assert.equal(f.controller.translatePage.mock.calls.length, 1);
+	assert.equal(proceeded, true);
 });
 
 test("storage initialization failure prevents translation", async () => {
@@ -136,10 +149,52 @@ test("storage initialization failure prevents translation", async () => {
 			throw new Error("Storage restriction failed");
 		},
 	});
+	f.controller.translatePage.mockImplementation(async (_tab, { ready }) => {
+		await ready;
+		assert.fail("Translation started after initialization failed.");
+	});
 	await f.chrome.action.onClicked.addListener.mock.calls[0][0]({
 		id: 7,
 		url: "https://example.invalid/article",
 	});
+	assert.equal(f.platform.sendToast.mock.calls.length, 1);
+	assert.match(
+		f.platform.sendToast.mock.calls[0][1],
+		/Storage restriction failed/u,
+	);
+});
+
+test("restore menu updates follow only the sync preference", async () => {
+	const f = await loadEntry();
+	f.chrome.runtime.onInstalled.addListener.mock.calls[0][0]();
+	f.chrome.runtime.onStartup.addListener.mock.calls[0][0]();
+	const changed = f.chrome.storage.onChanged.addListener.mock.calls[0][0];
+	changed({ settings: { newValue: { showRestorePageMenu: false } } }, "local");
+	changed(
+		{ settings: { newValue: { togglePageTranslationOnAction: true } } },
+		"sync",
+	);
+	assert.equal(f.controller.setupContextMenus.mock.calls.length, 2);
+	changed({ settings: { newValue: { showRestorePageMenu: false } } }, "sync");
+	assert.equal(f.controller.setupContextMenus.mock.calls.length, 3);
+});
+
+test("restore bypasses provider initialization and the disabled menu does not affect the toolbar", async () => {
+	const f = await loadEntry({
+		initialize: () => new Promise(() => {}),
+		settings: {
+			showRestorePageMenu: false,
+			togglePageTranslationOnAction: true,
+		},
+	});
+	const tab = { id: 7, url: "https://example.invalid/article" };
+	const menu = f.chrome.contextMenus.onClicked.addListener.mock.calls[0][0];
+	const toolbar = f.chrome.action.onClicked.addListener.mock.calls[0][0];
+	f.controller.hasPageTranslation.mockResolvedValue(true);
+	await menu({ menuItemId: "restore-original-page" }, tab);
+	assert.equal(f.controller.restoreOriginalPage.mock.calls.length, 0);
+	await toolbar(tab);
+	assert.equal(f.controller.restoreOriginalPage.mock.calls.length, 1);
 	assert.equal(f.controller.translatePage.mock.calls.length, 0);
 });
 
@@ -156,7 +211,7 @@ test("navigation invalidates pending action failure UI", async () => {
 		id: 7,
 		url: "https://example.invalid/article",
 	});
-	await Promise.resolve();
+	await vi.waitFor(() => assert.equal(typeof fail, "function"));
 	f.chrome.tabs.onUpdated.addListener.mock.calls[0][0](7, {
 		status: "loading",
 	});

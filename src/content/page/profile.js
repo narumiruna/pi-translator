@@ -56,11 +56,11 @@ export function createPageProfile(options = {}) {
 		block.setAttribute(proseBlockAttr, "");
 
 		function flushBlock() {
-			if (!normalizeSegmentText(block.textContent || "")) {
-				return;
+			if (normalizeSegmentText(block.textContent || "")) {
+				output.appendChild(block);
+			} else {
+				output.append(...block.childNodes);
 			}
-
-			output.appendChild(block);
 			block = document.createElement("span");
 			block.setAttribute(proseBlockAttr, "");
 		}
@@ -71,9 +71,13 @@ export function createPageProfile(options = {}) {
 				continue;
 			}
 
-			for (const part of String(node.textContent || "").split(
-				/(\n[ \t]*\n+)/,
-			)) {
+			const parts = String(node.textContent || "").split(/(\n[ \t]*\n+)/);
+			if (parts.length === 1) {
+				block.appendChild(node);
+				continue;
+			}
+
+			for (const part of parts) {
 				if (!part) {
 					continue;
 				}
@@ -96,6 +100,15 @@ export function createPageProfile(options = {}) {
 	function prepareSplitContainers() {
 		for (const container of document.querySelectorAll(splitContainerSelector)) {
 			splitContainer(container);
+		}
+	}
+
+	function restoreSplitContainers() {
+		for (const block of document.querySelectorAll(`[${proseBlockAttr}]`)) {
+			block.replaceWith(...block.childNodes);
+		}
+		for (const container of document.querySelectorAll(`[${proseSplitAttr}]`)) {
+			container.removeAttribute(proseSplitAttr);
 		}
 	}
 
@@ -147,6 +160,7 @@ export function createPageProfile(options = {}) {
 		getTranslationProfile,
 		isTranslatorOwned,
 		prepareSplitContainers,
+		restoreSplitContainers,
 		scoreTranslationRoot: scoreRoot,
 		splitContainer,
 	};

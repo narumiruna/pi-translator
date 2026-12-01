@@ -67,7 +67,8 @@ async function discoverEmbeddedFrames(options) {
 
 		if (
 			!hasPermission &&
-			!(await options.permissions.request(permissionRequest))
+			(options.interactive === false ||
+				!(await options.permissions.request(permissionRequest)))
 		) {
 			return [];
 		}

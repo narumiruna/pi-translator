@@ -56,6 +56,7 @@ export function createContentRuntime(options = {}) {
 	} = ExtractionApi;
 	const PROTECTED_PLACEHOLDER_REGEX = /__OT_(?:TOKEN|MATH)_\d+__/g;
 	let visibleTranslationFlushTimer = null;
+	let pageRestoreGeneration = 0;
 	const pageState = {
 		pageTranslation: {
 			active: false,
@@ -209,6 +210,7 @@ export function createContentRuntime(options = {}) {
 		getTranslationProfile,
 		isTranslatorOwned,
 		prepareSplitContainers,
+		restoreSplitContainers,
 		scoreTranslationRoot,
 		splitContainer,
 	} = createPageProfile({
@@ -716,6 +718,7 @@ export function createContentRuntime(options = {}) {
 	}
 
 	async function restorePageTranslationSession() {
+		const generation = pageRestoreGeneration;
 		try {
 			const response = await chrome.runtime.sendMessage(
 				Messages.getPageTranslationSession(),
@@ -723,6 +726,7 @@ export function createContentRuntime(options = {}) {
 
 			if (
 				cleanedUp ||
+				generation !== pageRestoreGeneration ||
 				isPageTranslationSessionActive() ||
 				!response?.ok ||
 				!response.active ||
@@ -755,6 +759,7 @@ export function createContentRuntime(options = {}) {
 		cleanupRendering,
 		getDebugProfileLabel,
 		getNoteElementTagName,
+		hasPageTranslations,
 		insertNoteForTarget,
 		isSafeNoteInsertionTarget: _isSafeNoteInsertionTarget,
 		renderExtractionDebugPanel,
@@ -763,6 +768,7 @@ export function createContentRuntime(options = {}) {
 		renderSelectionError,
 		renderSelectionPlaceholder,
 		renderSelectionTranslation,
+		restoreOriginalPage,
 		showToast,
 		startPageTranslationSession,
 		shouldAppendNoteInsideTarget,
@@ -799,6 +805,7 @@ export function createContentRuntime(options = {}) {
 		setSourceTranslated,
 		setSourceQueued,
 		collectPageItems,
+		restoreSplitContainers,
 		activatePageTranslationSession,
 		applyYoutubeControlState,
 		recordYoutubeDiagnostic,
@@ -827,6 +834,31 @@ export function createContentRuntime(options = {}) {
 				component: "content",
 				version: chrome.runtime.getManifest().version,
 			});
+			return;
+		}
+
+		if (message.type === MessageTypes.GET_PAGE_TRANSLATION_STATE) {
+			sendResponse({
+				ok: true,
+				active:
+					!SubtitleApi.isSubtitleProfile(ACTIVE_SITE_PROFILE) &&
+					(isPageTranslationSessionActive() || hasPageTranslations()),
+			});
+			return;
+		}
+
+		if (message.type === MessageTypes.RESTORE_ORIGINAL_PAGE) {
+			if (SubtitleApi.isSubtitleProfile(ACTIVE_SITE_PROFILE)) {
+				sendResponse({ ok: true, changed: false });
+				return;
+			}
+			pageRestoreGeneration += 1;
+			window.clearTimeout(visibleTranslationFlushTimer);
+			window.clearTimeout(restoreSessionTimer);
+			visibleTranslationFlushTimer = null;
+			restoreSessionTimer = null;
+			pageObserverRuntime.cleanup();
+			sendResponse({ ok: true, changed: restoreOriginalPage() });
 			return;
 		}
 

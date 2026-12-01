@@ -1027,6 +1027,22 @@ async function main() {
 			{ timeoutMessage: "Permission status did not recover." },
 		);
 
+		await advancedTab.click();
+		const restoreMenu = page.getByRole("checkbox", {
+			name: "Show “Restore original page” in the context menu",
+		});
+		const toolbarToggle = page.getByRole("checkbox", {
+			name: "Toggle translation with the toolbar button",
+		});
+		assert.equal(await restoreMenu.isChecked(), true);
+		assert.equal(await toolbarToggle.isChecked(), false);
+		await restoreMenu.press("Space");
+		assert.equal(await restoreMenu.isChecked(), false);
+		assert.equal(await toolbarToggle.isChecked(), false);
+		await toolbarToggle.press("Space");
+		assert.equal(await toolbarToggle.isChecked(), true);
+		assert.equal(await restoreMenu.isChecked(), false);
+		assert.equal(await page.locator("#save-button").isEnabled(), true);
 		await page.locator("#save-button").click();
 		await waitFor(
 			async () =>
@@ -1065,6 +1081,9 @@ async function main() {
 			"example.com\nchat.openai.com",
 		);
 		assert.match(await systemPrompt.inputValue(), /Keep this draft\./u);
+		await advancedTab.click();
+		assert.equal(await restoreMenu.isChecked(), false);
+		assert.equal(await toolbarToggle.isChecked(), true);
 
 		await appearanceTab.click();
 		const typography = page.getByRole("button", { name: "Typography" });

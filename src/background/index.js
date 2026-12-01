@@ -52,22 +52,15 @@ const controller = createBackgroundController({
 	platform,
 });
 
-async function translateTab(tab) {
-	if (Pdf.isPdfCandidateUrl(tab?.url)) {
-		return pdfController.openPdfTranslator(tab);
-	}
-
-	return controller.translatePage(tab);
-}
-
 const actionRequests = new Map();
+const pageDecisions = new Map();
 
-async function runAction(tab, operation) {
+async function runAction(tab, operation, { waitForRuntime = true } = {}) {
 	const request = {};
 	actionRequests.set(tab?.id, request);
 	const isCurrent = () => actionRequests.get(tab?.id) === request;
 	try {
-		await runtimeReady;
+		if (waitForRuntime) await runtimeReady;
 		if (isCurrent()) await operation();
 	} catch (error) {
 		await handleFailure(tab, error, isCurrent);
@@ -92,21 +85,79 @@ function handleFailure(tab, error, isCurrent) {
 		.then(() => isCurrent() && platform.setBadge(tab.id, "!"));
 }
 
-chrome.runtime.onInstalled.addListener(() => {
-	controller.setupContextMenus().catch((error) => {
-		logger.error("context-menu-setup-failed", { error: error.message });
-	});
-});
+async function runPageAction(tab, kind) {
+	if (Pdf.isPdfCandidateUrl(tab?.url)) {
+		if (kind !== "restore")
+			await runAction(tab, () => pdfController.openPdfTranslator(tab));
+		return;
+	}
 
-chrome.runtime.onStartup.addListener(() => {
+	const tabId = tab?.id;
+	const queue = pageDecisions.get(tabId) || { tail: Promise.resolve() };
+	pageDecisions.set(tabId, queue);
+	const isCurrentDocument = () => pageDecisions.get(tabId) === queue;
+
+	await runAction(
+		tab,
+		async () => {
+			// Serialize decisions and restore acknowledgements, not translation startup.
+			const decision = queue.tail.then(async () => {
+				if (!isCurrentDocument()) return;
+				if (kind !== "translate") {
+					const settings = await Settings.getSettings();
+					if (!isCurrentDocument()) return;
+					const restore =
+						kind === "restore"
+							? settings.showRestorePageMenu
+							: settings.togglePageTranslationOnAction &&
+								(await controller.hasPageTranslation(tab, isCurrentDocument));
+					if (restore) {
+						await controller.restoreOriginalPage(tab, isCurrentDocument);
+						return;
+					}
+				}
+				if (kind === "restore" || !isCurrentDocument()) return;
+				return {
+					startup: controller.translatePage(tab, { ready: runtimeReady }),
+				};
+			});
+			const tail = decision.catch(() => {});
+			queue.tail = tail;
+			let result;
+			try {
+				result = await decision;
+			} finally {
+				if (isCurrentDocument() && queue.tail === tail)
+					pageDecisions.delete(tabId);
+			}
+			await result?.startup;
+		},
+		{ waitForRuntime: false },
+	);
+}
+
+function setupContextMenus() {
 	controller.setupContextMenus().catch((error) => {
 		logger.error("context-menu-setup-failed", { error: error.message });
 	});
+}
+
+chrome.runtime.onInstalled.addListener(setupContextMenus);
+chrome.runtime.onStartup.addListener(setupContextMenus);
+chrome.storage.onChanged.addListener((changes, area) => {
+	const settings = changes[Settings.STORAGE_KEY];
+	if (
+		area === "sync" &&
+		settings?.oldValue?.showRestorePageMenu !==
+			settings?.newValue?.showRestorePageMenu
+	) {
+		setupContextMenus();
+	}
 });
 
 chrome.action.onClicked.addListener(async (tab) => {
 	logger.info("action-clicked", { tabId: tab?.id });
-	await runAction(tab, () => translateTab(tab));
+	await runPageAction(tab, "toolbar");
 });
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
@@ -115,10 +166,18 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 		menuItemId: info.menuItemId,
 		tabId: tab?.id,
 	});
+	if (
+		info.menuItemId === "translate-page" ||
+		info.menuItemId === "restore-original-page"
+	) {
+		await runPageAction(
+			tab,
+			info.menuItemId === "translate-page" ? "translate" : "restore",
+		);
+		return;
+	}
 	await runAction(tab, async () => {
-		if (info.menuItemId === "translate-page") {
-			await translateTab(tab);
-		} else if (info.menuItemId === "open-pdf-reader") {
+		if (info.menuItemId === "open-pdf-reader") {
 			await pdfController.openPdfTranslator(tab, { allowUnknownType: true });
 		} else if (info.menuItemId === "translate-selection" && tab?.id) {
 			await controller.translateSelection(
@@ -133,6 +192,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 	if (changeInfo.status === "loading") {
 		actionRequests.delete(tabId);
+		pageDecisions.delete(tabId);
 		controller.removePageTranslationState(tabId);
 		platform.setBadge(tabId, "");
 		logger.debug("tab-loading", { tabId });
@@ -141,6 +201,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
 	actionRequests.delete(tabId);
+	pageDecisions.delete(tabId);
 	controller.removePageTranslationState(tabId);
 	pdfController.removeSessionByTab(tabId);
 	logger.debug("tab-removed", { tabId });

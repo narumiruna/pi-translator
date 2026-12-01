@@ -4,6 +4,7 @@ const MESSAGE_TYPES = Object.freeze({
 	AUTOMATION_TRANSLATE_SELECTION: "automation-translate-selection",
 	GET_RUNTIME_HEALTH: "get-runtime-health",
 	GET_PAGE_TRANSLATION_SESSION: "get-page-translation-session",
+	GET_PAGE_TRANSLATION_STATE: "get-page-translation-state",
 	GET_PROVIDER_CATALOG: "get-provider-catalog",
 	GET_PROVIDER_AUTH_STATUS: "get-provider-auth-status",
 	GET_MODEL_ENDPOINTS: "get-model-endpoints",
@@ -20,6 +21,7 @@ const MESSAGE_TYPES = Object.freeze({
 	RENDER_SELECTION_ERROR: "render-selection-error",
 	RENDER_SELECTION_PLACEHOLDER: "render-selection-placeholder",
 	RENDER_SELECTION_TRANSLATION: "render-selection-translation",
+	RESTORE_ORIGINAL_PAGE: "restore-original-page",
 	RETRY_SELECTION_TRANSLATION: "retry-selection-translation",
 	SHOW_TOAST: "show-toast",
 	START_PAGE_TRANSLATION_SESSION: "start-page-translation-session",
@@ -63,6 +65,10 @@ function getRuntimeHealth() {
 
 function getPageTranslationSession() {
 	return createMessage(MESSAGE_TYPES.GET_PAGE_TRANSLATION_SESSION);
+}
+
+function getPageTranslationState() {
+	return createMessage(MESSAGE_TYPES.GET_PAGE_TRANSLATION_STATE);
 }
 
 function getProviderCatalog(payload) {
@@ -121,6 +127,10 @@ function retrySelectionTranslation(payload) {
 	return createMessage(MESSAGE_TYPES.RETRY_SELECTION_TRANSLATION, payload);
 }
 
+function restoreOriginalPage() {
+	return createMessage(MESSAGE_TYPES.RESTORE_ORIGINAL_PAGE);
+}
+
 function showToast(payload) {
 	return createMessage(MESSAGE_TYPES.SHOW_TOAST, payload);
 }
@@ -153,6 +163,7 @@ export {
 	createMessage,
 	getModelEndpoints,
 	getPageTranslationSession,
+	getPageTranslationState,
 	getProviderAuthStatus,
 	getProviderCatalog,
 	getRuntimeHealth,
@@ -167,6 +178,7 @@ export {
 	renderSelectionPlaceholder,
 	renderSelectionTranslation,
 	renderYoutubeDiagnosticEvent,
+	restoreOriginalPage,
 	retrySelectionTranslation,
 	showToast,
 	startPageTranslationSession,
