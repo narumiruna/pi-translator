@@ -10,6 +10,7 @@ import {
 	createYoutubePlayerControl,
 	findYoutubePlayerControlAnchor,
 	getVisibleYoutubeCaptionText,
+	handleYoutubePlayerControlClick,
 	hasAvailableYoutubeCaptionTrack,
 	isYoutubeWatchLocation,
 	mountYoutubePlayerControl,
@@ -685,8 +686,19 @@ test("the mounted control handles a direct click exactly once", () => {
 	);
 	assert.equal(listeners.length, 1);
 	assert.equal(listeners[0].type, "click");
-	listeners[0].listener({});
+	const event = {};
+	listeners[0].listener(event);
 	assert.equal(clickCount, 1);
+
+	assert.equal(
+		handleYoutubePlayerControlClick(event, button, () => {
+			clickCount += 1;
+		}),
+		false,
+	);
+	assert.equal(clickCount, 1);
+	listeners[0].listener({});
+	assert.equal(clickCount, 2);
 });
 
 test("delegated clicks survive YouTube replacing the mounted control", () => {

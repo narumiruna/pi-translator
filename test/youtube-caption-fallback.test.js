@@ -30,6 +30,7 @@ test("caption fallback keeps one active request and the latest pending snapshot 
 		accepted: false,
 		coalesced: true,
 	});
+	assert.deepEqual(store.getLatest("a"), { id: "c", text: third.text });
 	assert.deepEqual(store.getSummary(), {
 		activeSlotCount: 1,
 		coalescedFallbackCount: 2,
