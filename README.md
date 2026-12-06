@@ -2,6 +2,8 @@
 
 A Manifest V3 Chrome extension that translates web pages through `@earendil-works/pi-ai`. Translations appear inline next to the original text so you can read both side by side.
 
+See the [privacy policy](PRIVACY.md) for how Pi Translator processes translation text, credentials, and settings.
+
 ## Features
 
 - Click the extension icon or right-click a page and choose **Translate entire page**
