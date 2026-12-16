@@ -1,6 +1,11 @@
-import { Cross2Icon, ReaderIcon } from "@radix-ui/react-icons";
-
 import * as Appearance from "../shared/appearance.js";
+import { selectionPanelCss } from "../shared/selection-panel-css.js";
+import { SELECTION_STYLES } from "../shared/selection-style.js";
+
+const panelCss = selectionPanelCss(
+	"#selection-appearance-preview",
+	".selection-preview-close",
+);
 
 function ReadingAppearancePreview({
 	appearance: value,
@@ -99,65 +104,38 @@ function ReadingAppearancePreview({
 	);
 }
 
-function SelectionAppearancePreview({
-	appearance: value,
-	previewTheme,
-	targetLanguage,
-}) {
-	const appearance = Appearance.normalizeTranslationAppearance(value);
-	const selection = appearance.selection;
+function SelectionAppearancePreview({ appearance: value, previewTheme }) {
+	const { selection } = Appearance.normalizeTranslationAppearance(value);
 	const colors = selection[previewTheme];
-	const language = targetLanguage.trim() || "Target language";
+	const style = SELECTION_STYLES[selection.styleId];
 
 	return (
-		<div
-			aria-label="Selection translation panel preview"
-			className="selection-appearance-preview"
-			id="selection-appearance-preview"
-			role="img"
-			style={{
-				background: Appearance.hexToRgbaColor(
-					colors.surfaceColor,
-					selection.surfaceOpacityPercent,
-				),
-				borderRadius: `${selection.borderRadiusPx}px`,
-				color: colors.textColor,
-				fontSize: `${selection.fontSizePx}px`,
-				lineHeight: selection.lineHeight,
-				maxWidth: "100%",
-				width: `min(${selection.widthPx}px, 100%)`,
-			}}
-		>
-			<div className="selection-preview-header">
-				<div className="selection-preview-identity">
-					<span
-						aria-hidden="true"
-						className="selection-preview-icon"
-						style={{
-							background: Appearance.hexToRgbaColor(
-								colors.accentColor,
-								previewTheme === "dark" ? 16 : 10,
-							),
-							color: colors.accentColor,
-						}}
-					>
-						<ReaderIcon />
-					</span>
-					<strong id="selection-preview-title">Translation</strong>
-					<span
-						className="selection-preview-language"
-						id="selection-preview-language"
-						style={{ color: colors.textColor }}
-					>
-						{language}
-					</span>
-				</div>
-				<span aria-hidden="true" className="selection-preview-close">
-					<Cross2Icon />
-				</span>
+		<>
+			<style>{panelCss}</style>
+			<div
+				aria-label={`Selection translation panel preview: ${style.label}`}
+				className="selection-appearance-preview"
+				data-translate-style={selection.styleId}
+				id="selection-appearance-preview"
+				role="img"
+				style={{
+					"--pt-panel-accent": colors.accentColor,
+					backgroundColor: Appearance.hexToRgbaColor(
+						colors.surfaceColor,
+						selection.surfaceOpacityPercent,
+					),
+					borderRadius: `${selection.borderRadiusPx}px`,
+					color: colors.textColor,
+					fontSize: `${selection.fontSizePx}px`,
+					lineHeight: selection.lineHeight,
+					width: `min(${selection.widthPx}px, 100%)`,
+				}}
+			>
+				<span aria-hidden="true" data-translate-decoration={style.decoration} />
+				<span aria-hidden="true" className="selection-preview-close" />
+				<p>A short selected-text translation preview appears here.</p>
 			</div>
-			<p>A short selected-text translation preview appears here.</p>
-		</div>
+		</>
 	);
 }
 

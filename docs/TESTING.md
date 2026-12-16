@@ -36,15 +36,20 @@ Headless runs and headed runs outside WSLg keep their original launch options.
 8. Click **Reset System Template** and confirm the template and preview return to the default value
 9. Click **Reset User Template** and confirm the template and preview return to the default value
 10. Select **Calm Reading**, **Minimal**, and **High Contrast** and confirm every related inline control and the live preview update; confirm the save bar reports unsaved preview changes
-11. Change any Typography, Layout, or color field and confirm the preset changes to **Custom**
+11. Change a **Bilingual Reading** typography, layout, or color field and confirm the reading preset changes to **Custom**
 12. Toggle the Light/Dark preview and confirm each mode uses its independent saved colors
 13. Set text and background to the same color and confirm a WCAG warning appears without blocking Save
 14. Disable the translation background and confirm the contrast status says host-page contrast cannot be verified
-15. Customize the selection panel width, typography, radius, opacity, and colors and confirm its independent preview updates
-16. Click **Reset Appearance** and confirm only appearance controls return to Calm Reading; API, prompts, target language, and disabled domains remain unchanged
+15. Under **Selection Panel**, use the keyboard to switch **Panel Style** from **Mist Blue** to **Jade Note** to **Warm Paper** and back.
+    - Confirm the preview immediately shows the translation icon, green line, or bookmark without a heading or language label.
+    - Switch the Light/Dark preview and check both palettes.
+    - Change the width, font size, line height, opacity, radius, and one color, then switch styles.
+    - Confirm the edited values persist, untouched colors follow the new style, and the reading preset does not change.
+    - Before saving, translate a new selection and confirm it still uses the saved style.
+16. Click **Reset Appearance** and confirm the preview returns to Calm Reading and Mist Blue without changing the panel position, API settings, prompts, target language, or disabled domains.
 17. Save custom appearance settings, confirm the save bar reports no unsaved changes, reload options, and confirm every inline and selection value persists
-18. Change **Selection Panel** to **Near selected text**, save, reload, and confirm the selection is preserved
-19. Change **Selection Panel** to **Bottom-right corner**, save, reload, and confirm the selection is preserved
+18. Change **Panel Position** to **Near selected text**, save, reload, and confirm the selection is preserved
+19. Change **Panel Position** to **Bottom-right corner**, save, reload, and confirm the selection is preserved
 20. Select each **YouTube Subtitles → Display Mode** radio option with the keyboard and confirm its full label and description are announced by a screen reader
 21. Save each YouTube subtitle display mode, reload Settings, and confirm the selected mode persists; confirm a profile without the setting opens as **Translation only**
 22. Save disabled domains using mixed case and comma or newline separators, reload the page, and confirm they are normalized to lowercase hostnames with one hostname per line
@@ -376,9 +381,13 @@ These checks are separate from automated-plan completion:
 1. Select a sentence on any supported page
 2. Right-click the selected text
 3. Choose **Translate selected text**
-4. With **Selection Translation Panel** set to **Near selected text**, confirm a floating selection translation panel appears near the selected text and stays within the viewport
-5. Confirm the panel first shows `Translating to …` with a three-line shimmer state and then atomically replaces it with translated text
-6. Confirm the short `Translation` title, full target-language chip, and close control remain visible without ambiguous truncation
+4. With **Panel Position** set to **Near selected text**, confirm a floating selection translation panel appears near the selected text and stays within the viewport
+5. Confirm the panel first shows **Translating…** with three shimmer lines and then replaces them with the translation.
+6. Save each **Panel Style** in turn and translate a short English sentence and a Traditional Chinese sentence in both color schemes.
+   - Compare the decoration, font, radius, and colors with the preview.
+   - Check that the first line starts beside the decoration, with no title, language label, or empty header.
+   - Confirm the close button is visible and does not cover text.
+   - With a screen reader, check the panel name, status, error alert, and **Dismiss translation** button.
 7. Confirm the original page content stays unchanged and no redundant success toast appears
 8. Confirm the panel uses its independent saved width, font size, line height, radius, opacity, and active light/dark colors rather than inline-card spacing or fonts
 9. Use a long result and confirm **Show more**/**Show less** changes only panel height, never its configured width
@@ -387,7 +396,7 @@ These checks are separate from automated-plan completion:
 12. Dismiss a panel while it is still translating and confirm the completed result does not reopen it
 13. Run selection translation again and confirm the panel can be reopened normally
 14. Confirm the action badge shows `TR` after a successful selection translation
-15. Switch **Selection Panel** to **Bottom-right corner** and confirm the panel opens near the bottom-right instead
+15. Switch **Panel Position** to **Bottom-right corner** and confirm the panel opens near the bottom-right instead
 16. Select text inside the iframe on `test/fixture-page.html` and confirm the panel appears inside that iframe, not in the top page, with the same panel-specific appearance
 17. Enable reduced motion and confirm panel entrance and shimmer animations are disabled
 

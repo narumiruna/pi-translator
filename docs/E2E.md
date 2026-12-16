@@ -16,9 +16,16 @@ Run `npm run build` first; the browser loads packaged extension entrypoints, not
 9. Verifies bundled background, content, and options health without requiring private globals
 10. Saves screenshots in `e2e-artifacts/`
 
+With the local mock API, the smoke suite saves each [selection panel style](images/selection-panel-styles.png) and checks both positions in the main page and an iframe.
+Each case selects different text to avoid a cache hit and verifies the target language in the request instead of looking for a language label in the panel.
+
 ## Options UI Regression Coverage
 
 The dedicated options regression loads the packaged React and Radix UI and exercises keyboard-correct tabs, API-key visibility, drafts, prompt resets, persistence, permission status, connection failure/retry, and duplicate-action guards. Native and application validation must reveal the relevant tab, expand a closed Appearance disclosure when needed, and focus the invalid field.
+
+The options suite tests keyboard selection, persistence, and reset for **Panel Style**.
+It checks both palettes at 240, 280, and 480 px and measures text, decoration, and close control bounds on narrow and zoomed pages.
+Use the [manual checklist](TESTING.md#selection-translation) for the native context menu and screen-reader announcements.
 
 All numeric Appearance controls must match `APPEARANCE_LIMITS` and retain their expected input steps. Simultaneous validation errors must retain field-focus priority and clear only the edited field's invalid state.
 
@@ -32,7 +39,7 @@ PLAYWRIGHT_HEADLESS=1 npm run e2e:options
 
 ![Settings setup in light mode](images/radix-options-light.png)
 
-![Independent reading and selection appearance controls](images/radix-options-appearance.png)
+![Independent reading and selection controls with a Warm Paper preview](images/radix-options-appearance.png)
 
 ![Settings setup in dark mobile mode](images/radix-options-dark-mobile.png)
 

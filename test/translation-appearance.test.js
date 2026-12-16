@@ -10,6 +10,7 @@ import {
 	normalizeTranslationAppearance,
 	TRANSLATION_APPEARANCE_PRESETS,
 } from "../src/shared/appearance.js";
+import { SELECTION_STYLES } from "../src/shared/selection-style.js";
 
 test("Calm Reading defaults to a compact neutral inline appearance", () => {
 	assert.deepEqual(DEFAULT_TRANSLATION_APPEARANCE, {
@@ -43,25 +44,126 @@ test("Calm Reading defaults to a compact neutral inline appearance", () => {
 			},
 		},
 		selection: {
+			styleId: "mist-blue",
 			widthPx: 280,
-			fontSizePx: 14,
-			lineHeight: 1.45,
-			borderRadiusPx: 14,
+			fontSizePx: 15,
+			lineHeight: 1.5,
+			borderRadiusPx: 16,
 			surfaceOpacityPercent: 97,
 			light: {
 				surfaceColor: "#ffffff",
-				textColor: "#3a3a3c",
-				accentColor: "#007aff",
+				textColor: "#17223a",
+				accentColor: "#445ed4",
 			},
 			dark: {
-				surfaceColor: "#1c1c1e",
-				textColor: "#d1d1d6",
-				accentColor: "#0a84ff",
+				surfaceColor: "#212631",
+				textColor: "#f2f5ff",
+				accentColor: "#a5baff",
 			},
 		},
 	});
 	assert.equal(FONT_FAMILY_STACKS.inherit, "inherit");
 	assert.ok(FONT_FAMILY_STACKS.monospace.includes("monospace"));
+});
+
+test("selection styles supply the radius and both palettes for missing or invalid fields", () => {
+	for (const styleId of ["mist-blue", "jade-note", "warm-paper"]) {
+		const style = SELECTION_STYLES[styleId];
+		const normalized = normalizeTranslationAppearance({
+			selection: {
+				styleId,
+				borderRadiusPx: "not a number",
+				light: { textColor: "var(--color)" },
+				dark: { surfaceColor: "url(unsafe)" },
+			},
+		});
+
+		assert.deepEqual(normalized.selection, {
+			...DEFAULT_TRANSLATION_APPEARANCE.selection,
+			styleId,
+			borderRadiusPx: style.borderRadiusPx,
+			light: style.light,
+			dark: style.dark,
+		});
+		assert.deepEqual(normalizeTranslationAppearance(normalized), normalized);
+	}
+});
+
+test("only exact string selection style IDs are accepted", () => {
+	for (const styleId of [
+		undefined,
+		null,
+		"unknown",
+		" JADE-NOTE ",
+		"__proto__",
+		"constructor",
+		"toString",
+		["warm-paper"],
+		{ toString: () => "jade-note" },
+	]) {
+		const normalized = normalizeTranslationAppearance({
+			selection: { styleId, fontFamily: "url(unsafe)", decoration: "<svg>" },
+		});
+
+		assert.deepEqual(
+			normalized.selection,
+			DEFAULT_TRANSLATION_APPEARANCE.selection,
+		);
+	}
+});
+
+test("legacy panels migrate only the old default colors and radius", () => {
+	const selection = {
+		widthPx: 340,
+		fontSizePx: 14,
+		lineHeight: 1.45,
+		borderRadiusPx: 14,
+		surfaceOpacityPercent: 89,
+		light: {
+			surfaceColor: "#ffffff",
+			textColor: "#3A3A3C",
+			accentColor: "#123456",
+		},
+		dark: {
+			surfaceColor: "#1c1c1e",
+			textColor: "#ABCDEF",
+			accentColor: "#0a84ff",
+		},
+	};
+	const snapshot = structuredClone(selection);
+	const normalized = normalizeTranslationAppearance({ selection });
+
+	assert.deepEqual(selection, snapshot);
+	assert.deepEqual(normalized.selection, {
+		...selection,
+		styleId: "mist-blue",
+		borderRadiusPx: 16,
+		light: { ...SELECTION_STYLES["mist-blue"].light, accentColor: "#123456" },
+		dark: { ...SELECTION_STYLES["mist-blue"].dark, textColor: "#abcdef" },
+	});
+	assert.deepEqual(normalizeTranslationAppearance(normalized), normalized);
+	assert.equal(
+		normalizeTranslationAppearance({
+			selection: { ...selection, borderRadiusPx: 9 },
+		}).selection.borderRadiusPx,
+		9,
+	);
+});
+
+test("explicit styles preserve custom values that match legacy defaults", () => {
+	const normalized = normalizeTranslationAppearance({
+		selection: {
+			styleId: "jade-note",
+			borderRadiusPx: 14,
+			light: { accentColor: "#007aff" },
+			dark: { textColor: "#d1d1d6" },
+		},
+	});
+
+	assert.equal(normalized.selection.borderRadiusPx, 14);
+	assert.equal(normalized.selection.light.accentColor, "#007aff");
+	assert.equal(normalized.selection.dark.textColor, "#d1d1d6");
+	assert.deepEqual(normalizeTranslationAppearance(normalized), normalized);
 });
 
 test("appearance presets return independent complete copies", () => {
@@ -186,7 +288,7 @@ test("normalizeTranslationAppearance clamps unsafe and malformed values", () => 
 	);
 	assert.deepEqual(normalized.selection.dark, {
 		surfaceColor: "#aabbcc",
-		textColor: "#d1d1d6",
+		textColor: "#f2f5ff",
 		accentColor: "#112233",
 	});
 });

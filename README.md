@@ -7,7 +7,7 @@ See the [privacy policy](PRIVACY.md) for how Pi Translator processes translation
 ## Features
 
 - Click the extension icon or right-click a page and choose **Translate entire page**
-- Select text, right-click, and choose **Translate selected text**; a compact status panel shows progress, the target language, and the result
+- Select text, right-click, and choose **Translate selected text**; a compact panel shows progress and then the translation
 - Translations are injected as sibling blocks — the original text is never removed on ordinary pages
 - Visible content translates first; more is queued as you scroll
 - Available YouTube captions, including auto-generated tracks, are pretranslated in a playback-rate-aware rolling window and shown in saved bilingual or translation-only mode
@@ -63,13 +63,16 @@ The options interface uses locally bundled React and Radix Themes, Colors, Icons
 | System Prompt Template | Stable translation rules; supports `{{targetLanguage}}`, `{{itemCount}}`, and `{{itemKind}}` |
 | User Prompt Template | Translation request and source data; must include `{{sourcePayload}}` and also supports the system-template variables |
 | Reading Appearance | Calm Reading, Minimal, and High Contrast presets plus font, size, spacing, surface, accent, label, animation, and separate light/dark colors |
-| Selection Panel Appearance | Independent width, font size, line height, radius, opacity, position, and light/dark colors |
+| Selection Panel Appearance | Mist Blue, Jade Note, or Warm Paper with independent width, font size, line height, radius, opacity, position, and light/dark colors |
 | YouTube Subtitle Display | **Original and translation** keeps each native cue visible with its matching translation; **Translation only** hides that cue after its translation is ready |
 | Show “Restore original page” in the context menu | Show the right-click command to remove page translations and stop pending work (on by default) |
 | Toggle translation with the toolbar button | Click again to restore the original page, even while translation is in progress (off by default) |
 | Disabled Domains | One domain per line; translation is silently skipped on matching hostnames |
 
-The Appearance tab previews changes without saving and warns when translation text/background contrast is below WCAG AA. An unsaved-state label distinguishes previewed values from applied settings. **Reset Appearance** changes only the preview until **Save Settings** is used. Saved appearance changes apply the next time a page or selection is translated; existing rendered translations are not updated proactively.
+The Appearance tab marks unsaved changes and warns when inline text and background colors fall below WCAG AA contrast.
+**Reset Appearance** restores Calm Reading and Mist Blue in the preview.
+Select **Save Settings** to apply changes to the next translation.
+Translations already on the page do not change.
 
 Older underline settings are ignored and safely migrate to the Calm Reading appearance. Arbitrary CSS and font names are not accepted.
 
@@ -143,9 +146,16 @@ Videos without an available YouTube caption track are not transcribed from audio
 
 1. Highlight text on the page
 2. Right-click the selection and choose **Translate selected text**
-3. A compact floating panel near the selected content shows the target language and translation progress
+3. The panel shows **Translating…**, then the result without a heading or language label
 4. Read the result, use **Show more** for long translations, or dismiss the panel with its close button or `Escape`
 5. If an initiated request fails, use **Try again** in the panel; dismissing a pending panel keeps its eventual result hidden
+
+In **Appearance → Selection Panel → Panel Style**, choose **Mist Blue** (default), **Jade Note**, or **Warm Paper**.
+Each style has a light and a dark palette.
+When you switch styles, colors and corner radius follow the new style only if they matched the previous defaults.
+It keeps the panel position, width, font size, line height, opacity, and bilingual reading settings.
+
+![Mist Blue with a translation icon, Jade Note with a green line, and Warm Paper with a bookmark, in light and dark modes](docs/images/selection-panel-styles.png)
 
 ## Development
 

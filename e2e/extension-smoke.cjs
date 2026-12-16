@@ -21,6 +21,8 @@ const {
 	NVIDIA_NEWSROOM_ORIGIN,
 } = require("./lib/nvidia-newsroom-checks.cjs");
 
+const { buildMockTranslationText } = require("./lib/mock-api-server.cjs");
+
 const FIXTURE_PATH = "/test/fixture-page.html";
 const REINJECTION_FIXTURE_PATH = "/test/reinjection-page.html";
 const NESTED_SCROLL_FIXTURE_PATH = "/test/nested-scroll-page.html";
@@ -63,8 +65,47 @@ const CUSTOM_APPEARANCE_VALUES = Object.freeze({
 	"#selection-dark-accent": "#66ccff",
 });
 
-function escapeRegExp(value) {
-	return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+async function expectSelectionContent(
+	panel,
+	selectionText,
+	mockApiServer,
+	styleId = "mist-blue",
+) {
+	const { SELECTION_STYLES } = await import("../src/shared/selection-style.js");
+	const body = panel.locator('[data-ot-role="selection-panel-body"]');
+	const text = (await body.textContent()).trim();
+	assert.ok(text, "Expected a non-empty selection translation.");
+	if (mockApiServer) {
+		assert.equal(text, buildMockTranslationText(selectionText.trim()));
+	}
+	assert.equal(await panel.getAttribute("data-translate-style"), styleId);
+	assert.equal(
+		await panel
+			.locator('span[aria-hidden="true"][data-translate-decoration]')
+			.getAttribute("data-translate-decoration"),
+		SELECTION_STYLES[styleId].decoration,
+	);
+	assert.equal(
+		await panel
+			.locator(
+				'[data-ot-role="selection-panel-header"], [data-ot-role="selection-panel-title"], [data-ot-role="selection-panel-language"]',
+			)
+			.count(),
+		0,
+	);
+	// Translations can legitimately contain the old labels and language name.
+	assert.equal(
+		await panel.evaluate((element) => {
+			const copy = element.cloneNode(true);
+			for (const child of copy.querySelectorAll(
+				'button, [data-ot-role="selection-panel-body"]',
+			)) {
+				child.remove();
+			}
+			return copy.textContent.trim();
+		}),
+		"",
+	);
 }
 
 async function expectContentHealth(context, page) {
@@ -161,13 +202,15 @@ async function runAppearanceOptionsSmoke(
 		(await page.locator("#save-state").textContent()) || "",
 		/No unsaved changes/i,
 	);
+	const preview = page.locator("#selection-appearance-preview");
+	assert.equal(await preview.getAttribute("data-translate-style"), "mist-blue");
 	assert.equal(
-		(await page.locator("#selection-preview-title").textContent()) || "",
-		"Translation",
-	);
-	assert.equal(
-		(await page.locator("#selection-preview-language").textContent()) || "",
-		config.targetLanguage,
+		await preview
+			.locator(
+				".selection-preview-header, #selection-preview-title, #selection-preview-language",
+			)
+			.count(),
+		0,
 	);
 	const unrelatedSettingsBeforeReset = await page.evaluate(() =>
 		Object.fromEntries(
@@ -381,7 +424,7 @@ async function runAppearanceOptionsSmoke(
 async function runCustomAppearanceRuntimeSmoke(
 	context,
 	serverOrigin,
-	targetLanguage,
+	mockApiServer,
 ) {
 	const page = await context.newPage();
 
@@ -473,18 +516,17 @@ async function runCustomAppearanceRuntimeSmoke(
 			timeoutMessage: "Custom selection panel did not become ready.",
 		},
 	);
+	await expectSelectionContent(panel, selectionText, mockApiServer);
 	const panelStyle = await panel.evaluate((element) => {
 		const style = getComputedStyle(element);
-		const title = element.querySelector(
-			'[data-ot-role="selection-panel-title"]',
-		);
+		const body = element.querySelector('[data-ot-role="selection-panel-body"]');
 
 		return {
 			backgroundColor: style.backgroundColor,
 			borderRadius: style.borderRadius,
 			fontSize: style.fontSize,
 			lineHeight: style.lineHeight,
-			titleColor: title ? getComputedStyle(title).color : "",
+			textColor: getComputedStyle(body).color,
 			width: style.width,
 		};
 	});
@@ -494,11 +536,7 @@ async function runCustomAppearanceRuntimeSmoke(
 	assert.equal(panelStyle.fontSize, "16px");
 	assert.equal(panelStyle.lineHeight, "25.6px");
 	assert.equal(panelStyle.width, "360px");
-	assert.equal(panelStyle.titleColor, "rgb(248, 249, 250)");
-	assert.match(
-		(await panel.textContent()) || "",
-		new RegExp(escapeRegExp(targetLanguage)),
-	);
+	assert.equal(panelStyle.textColor, "rgb(248, 249, 250)");
 	await page.close();
 }
 
@@ -891,7 +929,6 @@ async function runNestedScrollPageTranslationSmoke(
 async function runSelectionTranslationSmoke(
 	context,
 	serverOrigin,
-	targetLanguage,
 	artifactsDir,
 	mockApiServer,
 ) {
@@ -923,23 +960,26 @@ async function runSelectionTranslationSmoke(
 	const panel = page.locator('[data-ot-role="selection-panel"]');
 	const panelBody = panel.locator('[data-ot-role="selection-panel-body"]');
 
-	await waitFor(async () => (await panel.count()) > 0, {
-		timeoutMs: REQUEST_TIMEOUT_MS,
-		timeoutMessage: "Selection translation panel did not appear.",
-	});
+	await panel.waitFor({ state: "attached", timeout: REQUEST_TIMEOUT_MS });
 	if (mockApiServer) {
 		await waitFor(
-			async () => (await panel.getAttribute("data-state")) === "loading",
-			{ timeoutMessage: "Selection panel did not expose its loading state." },
+			async () =>
+				panel.evaluate(
+					(element) =>
+						element.dataset.state === "loading" &&
+						element
+							.querySelector('[data-ot-role="selection-panel-body"]')
+							.textContent.trim() === "Translating…",
+				),
+			{
+				intervalMs: 20,
+				timeoutMessage: "Selection panel did not expose its loading state.",
+			},
 		);
 	}
 	await translationPromise;
 	mockApiServer?.setResponseDelayMs(0);
 
-	await waitFor(async () => (await panel.count()) > 0, {
-		timeoutMs: REQUEST_TIMEOUT_MS,
-		timeoutMessage: "Selection translation panel did not appear.",
-	});
 	await expectContentHealth(context, page);
 	await waitFor(
 		async () => {
@@ -952,24 +992,9 @@ async function runSelectionTranslationSmoke(
 		},
 	);
 
-	const panelTitle =
-		(await panel
-			.locator('[data-ot-role="selection-panel-title"]')
-			.textContent()) || "";
-	const panelLanguage =
-		(await panel
-			.locator('[data-ot-role="selection-panel-language"]')
-			.textContent()) || "";
-	const panelText = ((await panelBody.textContent()) || "").trim();
-
-	assert.equal(panelTitle, "Translation");
-	assert.match(panelLanguage, new RegExp(escapeRegExp(targetLanguage)));
+	await expectSelectionContent(panel, selectionText, mockApiServer);
 	assert.equal(await panel.getAttribute("role"), "region");
 	assert.equal(await panelBody.getAttribute("role"), "status");
-	assert.ok(
-		panelText.length > 0,
-		"Expected a non-empty translated selection panel body.",
-	);
 	assert.equal(
 		await panel.evaluate((element) => element.getBoundingClientRect().width),
 		280,
@@ -1051,66 +1076,168 @@ async function runSelectionTranslationSmoke(
 	await page.close();
 }
 
-async function runBottomRightSelectionSmoke(
+async function expectPositionedSelection(
+	context,
+	page,
+	frame,
+	position,
+	styleId,
+	mockApiServer,
+	targetLanguage,
+) {
+	const source = frame
+		? frame.locator("#frame-selection-text")
+		: page.locator("p").first();
+	// Each mock case needs a cache miss to check the outgoing language.
+	if (mockApiServer) {
+		await source.evaluate(
+			(node, text) => {
+				node.textContent = text;
+			},
+			`Translate this ${frame ? "frame" : "page"} in ${styleId} at ${position}.`,
+		);
+	}
+	await source.selectText();
+	const { selectionText, bottom } = await source.evaluate(() => {
+		const selection = window.getSelection();
+		return {
+			selectionText: selection.toString(),
+			bottom: selection.getRangeAt(0).getBoundingClientRect().bottom,
+		};
+	});
+	const start = mockApiServer?.getResponseRequestCount();
+	const result = await callBackground(context, "translateSelection", {
+		pageUrl: page.url(),
+		frameUrl: frame?.url(),
+		selectionText,
+	});
+	assert.equal(result.ok, true, result.error);
+	assert.equal(result.frameId !== 0, Boolean(frame));
+	const panel = (frame || page).locator('[data-ot-role="selection-panel"]');
+	await expectSelectionContent(panel, selectionText, mockApiServer, styleId);
+	if (mockApiServer) {
+		const requests = mockApiServer.getRequests().slice(start);
+		assert.deepEqual(
+			requests.map(({ itemIds, targetLanguage }) => ({
+				itemIds,
+				targetLanguage,
+			})),
+			[{ itemIds: ["selection"], targetLanguage }],
+		);
+	}
+	const { SELECTION_STYLES } = await import("../src/shared/selection-style.js");
+	const { hexToRgbaColor } = await import("../src/shared/appearance.js");
+	const style = SELECTION_STYLES[styleId];
+	const palette = position === "bottom-right" ? style.light : style.dark;
+	const bounds = await panel.evaluate((element, colors) => {
+		const rect = element.getBoundingClientRect();
+		const body = element.querySelector('[data-ot-role="selection-panel-body"]');
+		const expected = document.createElement("span").style;
+		expected.color = colors.textColor;
+		return {
+			right: innerWidth - rect.right,
+			bottom: innerHeight - rect.bottom,
+			top: rect.top,
+			width: rect.width,
+			background: getComputedStyle(element).backgroundColor,
+			radius: getComputedStyle(element).borderRadius,
+			color: getComputedStyle(body).color,
+			font: getComputedStyle(body).fontFamily,
+			expectedColor: expected.color,
+		};
+	}, palette);
+	assert.equal(bounds.width, 280);
+	assert.equal(bounds.radius, `${style.borderRadiusPx}px`);
+	assert.equal(bounds.background, hexToRgbaColor(palette.surfaceColor, 97));
+	assert.match(
+		bounds.font,
+		styleId === "warm-paper" ? /, serif$/u : /sans-serif$/u,
+	);
+	assert.equal(bounds.color, bounds.expectedColor);
+	if (position === "bottom-right") {
+		assert.equal(bounds.bottom, 16);
+		assert.equal(bounds.right, 16);
+	} else {
+		assert.ok(
+			Math.abs(bounds.top - bottom - 12) < 1,
+			"Panel should anchor below the selected text.",
+		);
+	}
+	await panel.locator('[data-ot-role="selection-panel-close"]').click();
+	assert.equal(await panel.count(), 0);
+}
+
+async function runSelectionPositionSmoke(
 	context,
 	extensionId,
 	config,
 	serverOrigin,
+	mockApiServer,
 ) {
-	await saveOptions(context, extensionId, config, {
-		runConnectionTest: false,
-		selectionPanelPositionMode: "bottom-right",
-	});
+	const options = await context.newPage();
 	const page = await context.newPage();
-
 	try {
-		await page.setViewportSize({ width: 1000, height: 700 });
-		await page.goto(`${serverOrigin}${FIXTURE_PATH}`, {
-			waitUntil: "domcontentloaded",
+		await options.goto(await getOptionsUrl(context, extensionId));
+		await options
+			.locator("#save-state")
+			.filter({ hasText: /No unsaved changes/i })
+			.waitFor();
+		await options.locator('[data-tab="appearance"]').click();
+		await page.setViewportSize({ width: 1280, height: 1100 });
+		await page.goto(`${serverOrigin}${FIXTURE_PATH}`);
+		// Avoid the mobile fallback so both positions are observable in the frame.
+		await page.locator("#selection-frame").evaluate((element) => {
+			element.width = "700";
+			element.height = "320";
 		});
-		await page.locator("p").first().selectText();
-		const selectionText = await page.evaluate(() =>
-			String(window.getSelection()?.toString() || ""),
-		);
-
-		await callBackground(context, "translateSelection", {
-			pageUrl: page.url(),
-			selectionText,
+		const frame = page.frame({
+			url: `${serverOrigin}/test/selection-frame.html`,
 		});
-		const panel = page.locator('[data-ot-role="selection-panel"]');
-		const panelBody = panel.locator('[data-ot-role="selection-panel-body"]');
-
-		await waitFor(
-			async () => (await panelBody.getAttribute("data-state")) === "ready",
-			{
-				timeoutMs: REQUEST_TIMEOUT_MS,
-				timeoutMessage: "Bottom-right selection panel did not become ready.",
-			},
-		);
-		const position = await panel.evaluate((element) => {
-			const style = getComputedStyle(element);
-
-			return { bottom: style.bottom, right: style.right };
-		});
-
-		assert.deepEqual(
-			position,
-			{ bottom: "16px", right: "16px" },
-			"Expected the selection panel to use its bottom-right CSS position.",
-		);
+		assert.ok(frame);
+		// Finish on the defaults. Live smoke still sends only one corner request.
+		const styles = mockApiServer
+			? ["jade-note", "warm-paper", "mist-blue"]
+			: ["mist-blue"];
+		for (const style of styles) {
+			for (const position of ["bottom-right", "near-selection"]) {
+				await options.locator("#selection-panel-style").selectOption(style);
+				await options
+					.locator("#selection-panel-position-mode")
+					.selectOption(position);
+				await options.locator("#save-button").click();
+				await options
+					.locator("#save-state")
+					.filter({ hasText: /No unsaved changes/i })
+					.waitFor();
+				if (!mockApiServer && position === "near-selection") continue;
+				await page.emulateMedia({
+					colorScheme: position === "bottom-right" ? "light" : "dark",
+					reducedMotion: "reduce",
+				});
+				await page.bringToFront();
+				for (const target of mockApiServer ? [null, frame] : [null]) {
+					await expectPositionedSelection(
+						context,
+						page,
+						target,
+						position,
+						style,
+						mockApiServer,
+						config.targetLanguage,
+					);
+				}
+			}
+		}
 	} finally {
 		await page.close();
-		await saveOptions(context, extensionId, config, {
-			runConnectionTest: false,
-			selectionPanelPositionMode: "near-selection",
-		});
+		await options.close();
 	}
 }
 
 async function runIframeSelectionTranslationSmoke(
 	context,
 	serverOrigin,
-	targetLanguage,
+	mockApiServer,
 	artifactsDir,
 	expectCustomAppearance = false,
 ) {
@@ -1165,17 +1292,7 @@ async function runIframeSelectionTranslationSmoke(
 		},
 	);
 
-	const framePanelLanguage =
-		(await framePanel
-			.locator('[data-ot-role="selection-panel-language"]')
-			.textContent()) || "";
-	const framePanelText = ((await framePanelBody.textContent()) || "").trim();
-
-	assert.match(framePanelLanguage, new RegExp(escapeRegExp(targetLanguage)));
-	assert.ok(
-		framePanelText.length > 0,
-		"Expected a non-empty translated iframe selection panel body.",
-	);
+	await expectSelectionContent(framePanel, selectionText, mockApiServer);
 	assert.equal(
 		await page.locator('[data-ot-role="selection-panel"]').count(),
 		0,
@@ -1189,6 +1306,9 @@ async function runIframeSelectionTranslationSmoke(
 				backgroundColor: style.backgroundColor,
 				borderRadius: style.borderRadius,
 				fontSize: style.fontSize,
+				textColor: getComputedStyle(
+					element.querySelector('[data-ot-role="selection-panel-body"]'),
+				).color,
 				outerWidth: element.getBoundingClientRect().width,
 			};
 		});
@@ -1200,11 +1320,13 @@ async function runIframeSelectionTranslationSmoke(
 				backgroundColor: framePanelStyle.backgroundColor,
 				borderRadius: framePanelStyle.borderRadius,
 				fontSize: framePanelStyle.fontSize,
+				textColor: framePanelStyle.textColor,
 			},
 			{
 				backgroundColor: "rgba(255, 244, 230, 0.9)",
 				borderRadius: "4px",
 				fontSize: "16px",
+				textColor: "rgb(34, 17, 0)",
 			},
 		);
 		assert.ok(
@@ -1373,24 +1495,24 @@ async function main() {
 		await runSelectionTranslationSmoke(
 			runState.context,
 			server.origin,
-			config.targetLanguage,
 			config.artifactsDir,
 			mockApiServer,
 		);
 		console.log("Selection translation smoke passed.");
 
-		await runBottomRightSelectionSmoke(
+		await runSelectionPositionSmoke(
 			runState.context,
 			runState.extensionId,
 			config,
 			server.origin,
+			mockApiServer,
 		);
-		console.log("Bottom-right selection translation smoke passed.");
+		console.log("Selection positioning smoke passed.");
 
 		await runIframeSelectionTranslationSmoke(
 			runState.context,
 			server.origin,
-			config.targetLanguage,
+			mockApiServer,
 			config.artifactsDir,
 		);
 		console.log("Iframe selection translation smoke passed.");
@@ -1427,13 +1549,13 @@ async function main() {
 		await runCustomAppearanceRuntimeSmoke(
 			runState.context,
 			server.origin,
-			config.targetLanguage,
+			mockApiServer,
 		);
 		console.log("Custom appearance runtime smoke passed.");
 		await runIframeSelectionTranslationSmoke(
 			runState.context,
 			server.origin,
-			config.targetLanguage,
+			mockApiServer,
 			config.artifactsDir,
 			true,
 		);
