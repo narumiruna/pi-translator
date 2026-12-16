@@ -469,7 +469,8 @@ function OptionsApp() {
 	function resetAppearance() {
 		setDraft((current) => resetAppearanceDraft(current));
 		setBanner({
-			message: "Appearance reset to Calm Reading. Save settings to apply it.",
+			message:
+				"Appearance reset to Calm Reading and Mist Blue. Save settings to apply it.",
 			tone: "green",
 		});
 	}

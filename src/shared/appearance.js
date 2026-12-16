@@ -1,3 +1,8 @@
+import {
+	DEFAULT_SELECTION_STYLE_ID,
+	SELECTION_STYLES,
+} from "./selection-style.js";
+
 const HEX_COLOR_REGEX = /^#[0-9a-f]{6}$/i;
 const PRESET_IDS = Object.freeze(["calm-reading", "minimal", "high-contrast"]);
 const ALL_PRESET_IDS = Object.freeze([...PRESET_IDS, "custom"]);
@@ -31,23 +36,32 @@ const APPEARANCE_LIMITS = Object.freeze({
 	}),
 });
 
+const LEGACY_SELECTION_STYLE = {
+	borderRadiusPx: 14,
+	light: {
+		surfaceColor: "#ffffff",
+		textColor: "#3a3a3c",
+		accentColor: "#007aff",
+	},
+	dark: {
+		surfaceColor: "#1c1c1e",
+		textColor: "#d1d1d6",
+		accentColor: "#0a84ff",
+	},
+};
+
 function createSelectionDefaults() {
+	const style = SELECTION_STYLES[DEFAULT_SELECTION_STYLE_ID];
+
 	return {
+		styleId: DEFAULT_SELECTION_STYLE_ID,
 		widthPx: 280,
-		fontSizePx: 14,
-		lineHeight: 1.45,
-		borderRadiusPx: 14,
+		fontSizePx: 15,
+		lineHeight: 1.5,
+		borderRadiusPx: style.borderRadiusPx,
 		surfaceOpacityPercent: 97,
-		light: {
-			surfaceColor: "#ffffff",
-			textColor: "#3a3a3c",
-			accentColor: "#007aff",
-		},
-		dark: {
-			surfaceColor: "#1c1c1e",
-			textColor: "#d1d1d6",
-			accentColor: "#0a84ff",
-		},
+		light: { ...style.light },
+		dark: { ...style.dark },
 	};
 }
 
@@ -233,13 +247,45 @@ function normalizeInlineTheme(input, fallback) {
 	};
 }
 
-function normalizeSelectionTheme(input, fallback) {
+function normalizeSelectionStyleId(value) {
+	return typeof value === "string" && Object.hasOwn(SELECTION_STYLES, value)
+		? value
+		: DEFAULT_SELECTION_STYLE_ID;
+}
+
+function normalizeSelectionTheme(input, previous, fallback) {
 	const source = isRecord(input) ? input : {};
+	const theme = {};
+
+	for (const key of ["surfaceColor", "textColor", "accentColor"]) {
+		const color = normalizeColor(source[key], fallback[key]);
+		theme[key] = color === previous[key] ? fallback[key] : color;
+	}
+
+	return theme;
+}
+
+function applySelectionStyle(selection, value) {
+	const styleId = normalizeSelectionStyleId(value);
+	const style = SELECTION_STYLES[styleId];
+	const previous =
+		selection.styleId === undefined
+			? LEGACY_SELECTION_STYLE
+			: SELECTION_STYLES[normalizeSelectionStyleId(selection.styleId)];
 
 	return {
-		surfaceColor: normalizeColor(source.surfaceColor, fallback.surfaceColor),
-		textColor: normalizeColor(source.textColor, fallback.textColor),
-		accentColor: normalizeColor(source.accentColor, fallback.accentColor),
+		...selection,
+		styleId,
+		borderRadiusPx:
+			Number(selection.borderRadiusPx) === previous.borderRadiusPx
+				? style.borderRadiusPx
+				: selection.borderRadiusPx,
+		light: normalizeSelectionTheme(
+			selection.light,
+			previous.light,
+			style.light,
+		),
+		dark: normalizeSelectionTheme(selection.dark, previous.dark, style.dark),
 	};
 }
 
@@ -260,7 +306,8 @@ function normalizeTranslationAppearance(input) {
 			: isRecord(source.inline)
 				? source.inline
 				: {};
-	const selectionSource = isRecord(source.selection) ? source.selection : {};
+	const selection = isRecord(source.selection) ? source.selection : {};
+	const selectionSource = applySelectionStyle(selection, selection.styleId);
 	const inlineFallback = fallback.inline;
 	const selectionFallback = fallback.selection;
 
@@ -345,6 +392,7 @@ function normalizeTranslationAppearance(input) {
 			dark: normalizeInlineTheme(inlineSource.dark, inlineFallback.dark),
 		},
 		selection: {
+			styleId: selectionSource.styleId,
 			widthPx: normalizeNumber(
 				selectionSource.widthPx,
 				APPEARANCE_LIMITS.selection.widthPx,
@@ -364,7 +412,7 @@ function normalizeTranslationAppearance(input) {
 			borderRadiusPx: normalizeNumber(
 				selectionSource.borderRadiusPx,
 				APPEARANCE_LIMITS.selection.borderRadiusPx,
-				selectionFallback.borderRadiusPx,
+				SELECTION_STYLES[selectionSource.styleId].borderRadiusPx,
 				{ integer: true },
 			),
 			surfaceOpacityPercent: normalizeNumber(
@@ -373,14 +421,8 @@ function normalizeTranslationAppearance(input) {
 				selectionFallback.surfaceOpacityPercent,
 				{ integer: true },
 			),
-			light: normalizeSelectionTheme(
-				selectionSource.light,
-				selectionFallback.light,
-			),
-			dark: normalizeSelectionTheme(
-				selectionSource.dark,
-				selectionFallback.dark,
-			),
+			light: selectionSource.light,
+			dark: selectionSource.dark,
 		},
 	};
 }
@@ -440,12 +482,14 @@ function hexToRgbaColor(hexColor, opacityPercent) {
 export {
 	ALL_PRESET_IDS,
 	APPEARANCE_LIMITS,
+	applySelectionStyle,
 	calculateContrastRatio,
 	createTranslationAppearancePreset,
 	DEFAULT_TRANSLATION_APPEARANCE,
 	FONT_FAMILY_STACKS,
 	getContrastingTextColor,
 	hexToRgbaColor,
+	normalizeSelectionStyleId,
 	normalizeTranslationAppearance,
 	PRESET_IDS,
 	TRANSLATION_APPEARANCE_PRESETS,

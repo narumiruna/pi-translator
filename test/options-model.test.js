@@ -12,7 +12,10 @@ import {
 	updateDraftField,
 } from "../src/options/model.js";
 import * as Appearance from "../src/shared/appearance.js";
+import { SELECTION_STYLES } from "../src/shared/selection-style.js";
 import * as Settings from "../src/shared/settings.js";
+
+const stylePath = ["translationAppearance", "selection", "styleId"];
 
 function createValidSettings(overrides = {}) {
 	return {
@@ -92,6 +95,93 @@ test("page restore preferences are independent draft edits", () => {
 	);
 });
 
+test("selection styles cycle independently of the saved appearance and inline preset", () => {
+	const settings = createValidSettings({
+		selectionPanelPositionMode: "bottom-right",
+		translationAppearance: {
+			presetId: "minimal",
+			selection: {
+				styleId: "mist-blue",
+				widthPx: 370,
+				fontSizePx: 14,
+				lineHeight: 1.45,
+				surfaceOpacityPercent: 90,
+				light: { accentColor: "#123456" },
+			},
+		},
+	});
+	const saved = createOptionsDraft(settings);
+	const snapshot = structuredClone(saved);
+	let draft = saved;
+
+	for (const styleId of ["jade-note", "warm-paper", "mist-blue"]) {
+		draft = updateDraftField(draft, stylePath, styleId);
+		const style = SELECTION_STYLES[styleId];
+
+		assert.deepEqual(draft.translationAppearance, {
+			...snapshot.translationAppearance,
+			selection: {
+				...snapshot.translationAppearance.selection,
+				styleId,
+				borderRadiusPx: style.borderRadiusPx,
+				light: { ...style.light, accentColor: "#123456" },
+				dark: style.dark,
+			},
+		});
+		assert.equal(draft.selectionPanelPositionMode, "bottom-right");
+		assert.equal(isOptionsDraftDirty(draft, saved), styleId !== "mist-blue");
+		assert.deepEqual(saved, snapshot);
+	}
+});
+
+test("selection edits keep the inline preset and custom radius when switching styles", () => {
+	const saved = createOptionsDraft(createValidSettings());
+	const colored = updateDraftField(
+		saved,
+		["translationAppearance", "selection", "dark", "textColor"],
+		"#abcdef",
+	);
+	const rounded = updateDraftField(
+		colored,
+		["translationAppearance", "selection", "borderRadiusPx"],
+		6,
+	);
+	const updated = updateDraftField(rounded, stylePath, "warm-paper");
+
+	assert.equal(updated.translationAppearance.presetId, "calm-reading");
+	assert.equal(updated.translationAppearance.selection.borderRadiusPx, 6);
+	assert.deepEqual(updated.translationAppearance.selection.dark, {
+		...SELECTION_STYLES["warm-paper"].dark,
+		textColor: "#abcdef",
+	});
+	assert.equal(isOptionsDraftDirty(updated, saved), true);
+	assert.deepEqual(createOptionsDraft(updated), updated);
+});
+
+test("switching selection styles and inline presets preserves incomplete number inputs", () => {
+	const draft = createOptionsDraft(createValidSettings());
+	const editing = updateDraftField(
+		draft,
+		["translationAppearance", "selection", "borderRadiusPx"],
+		"",
+	);
+	const resized = updateDraftField(
+		editing,
+		["translationAppearance", "selection", "widthPx"],
+		"",
+	);
+	const updated = updateDraftField(resized, stylePath, "jade-note");
+	const minimal = applyAppearancePreset(updated, "minimal");
+
+	assert.equal(updated.translationAppearance.selection.borderRadiusPx, "");
+	assert.equal(updated.translationAppearance.selection.widthPx, "");
+	assert.equal(updated.translationAppearance.selection.styleId, "jade-note");
+	assert.deepEqual(
+		minimal.translationAppearance.selection,
+		updated.translationAppearance.selection,
+	);
+});
+
 test("appearance presets replace inline values but preserve selection customization", () => {
 	const draft = createOptionsDraft(
 		createValidSettings({
@@ -114,10 +204,14 @@ test("appearance presets replace inline values but preserve selection customizat
 
 test("custom appearance edits and reset stay isolated from unrelated settings", () => {
 	const draft = createOptionsDraft(
-		createValidSettings({ targetLanguage: "日本語" }),
+		createValidSettings({
+			targetLanguage: "日本語",
+			selectionPanelPositionMode: "bottom-right",
+		}),
 	);
+	const styled = updateDraftField(draft, stylePath, "warm-paper");
 	const custom = updateDraftField(
-		draft,
+		styled,
 		["translationAppearance", "inline", "fontSizePx"],
 		20,
 	);
@@ -129,6 +223,9 @@ test("custom appearance edits and reset stay isolated from unrelated settings", 
 		reset.translationAppearance,
 		Appearance.DEFAULT_TRANSLATION_APPEARANCE,
 	);
+	assert.equal(custom.translationAppearance.selection.styleId, "warm-paper");
+	assert.equal(reset.translationAppearance.selection.styleId, "mist-blue");
+	assert.equal(reset.selectionPanelPositionMode, "bottom-right");
 	assert.equal(reset.targetLanguage, "日本語");
 	assert.equal(reset.provider, Settings.DEFAULT_PROVIDER);
 });

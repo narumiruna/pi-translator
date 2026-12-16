@@ -1,7 +1,9 @@
 import {
 	APPEARANCE_LIMITS,
 	DEFAULT_TRANSLATION_APPEARANCE,
+	normalizeSelectionStyleId,
 } from "../../shared/appearance.js";
+import { SELECTION_STYLES } from "../../shared/selection-style.js";
 import { normalizeSelectionPanelPositionMode } from "../../shared/settings.js";
 
 const SELECTION_PANEL_MARGIN = 12;
@@ -131,12 +133,22 @@ function createSelectionPanelRenderer(options = {}) {
 		return "current";
 	}
 
-	function updateLayoutState(panel, body, expandButton, panelState) {
-		if (!panel || !body || !expandButton) {
+	function updateLayoutState(panel) {
+		const panelState = panel.getAttribute("data-state");
+		const body = panel.querySelector(`[${rootAttr}="selection-panel-body"]`);
+		const expandButton = panel.querySelector(
+			`[${rootAttr}="selection-panel-expand"]`,
+		);
+		const footer = panel.querySelector(
+			`[${rootAttr}="selection-panel-footer"]`,
+		);
+		if (!body || !expandButton || !footer) {
 			return;
 		}
 
-		panel.setAttribute("data-expanded", isExpanded() ? "true" : "false");
+		// Measure the compact result at its current width, without a stale footer.
+		panel.setAttribute("data-expanded", "false");
+		footer.hidden = panelState !== "error";
 
 		const normalizedText = String(body.textContent || "")
 			.replace(/\s+/g, " ")
@@ -154,6 +166,7 @@ function createSelectionPanelRenderer(options = {}) {
 		}
 
 		panel.setAttribute("data-expanded", isExpanded() ? "true" : "false");
+		footer.hidden = !canExpand && panelState !== "error";
 		expandButton.hidden = !canExpand;
 		expandButton.textContent = isExpanded() ? "Show less" : "Show more";
 		expandButton.setAttribute(
@@ -196,6 +209,7 @@ function createSelectionPanelRenderer(options = {}) {
 			panel.style.maxWidth = `${targetWidth}px`;
 		}
 
+		updateLayoutState(panel);
 		if (
 			viewportWidth <= SELECTION_PANEL_MOBILE_BREAKPOINT ||
 			state.positionMode !== "near-selection" ||
@@ -319,19 +333,7 @@ function createSelectionPanelRenderer(options = {}) {
 		}
 
 		panel = doc.createElement("aside");
-		const header = doc.createElement("div");
-		const identity = doc.createElement("div");
-		const icon = createTextElement("span", "selection-panel-icon", "TR");
-		const title = createTextElement(
-			"p",
-			"selection-panel-title",
-			"Translation",
-		);
-		const language = createTextElement(
-			"span",
-			"selection-panel-language",
-			"Target language",
-		);
+		const decoration = doc.createElement("span");
 		const closeButton = doc.createElement("button");
 		const body = doc.createElement("div");
 		const footer = doc.createElement("div");
@@ -344,13 +346,11 @@ function createSelectionPanelRenderer(options = {}) {
 		panel.setAttribute("data-state", "loading");
 		panel.setAttribute("role", "region");
 		panel.setAttribute("aria-label", "Selected text translation");
-		header.setAttribute(rootAttr, "selection-panel-header");
-		identity.setAttribute(rootAttr, "selection-panel-identity");
-		icon.setAttribute("aria-hidden", "true");
+		decoration.setAttribute(rootAttr, "selection-panel-decoration");
+		decoration.setAttribute("aria-hidden", "true");
 		closeButton.setAttribute(rootAttr, "selection-panel-close");
 		closeButton.setAttribute("type", "button");
 		closeButton.setAttribute("aria-label", "Dismiss translation");
-		closeButton.textContent = "×";
 		closeButton.addEventListener("click", close);
 		body.setAttribute(rootAttr, "selection-panel-body");
 		body.setAttribute("data-state", "pending");
@@ -362,7 +362,6 @@ function createSelectionPanelRenderer(options = {}) {
 		expandButton.textContent = "Show more";
 		expandButton.addEventListener("click", () => {
 			state.expanded = !state.expanded;
-			updateLayoutState(panel, body, expandButton, "ready");
 			applyPosition(panel);
 		});
 		retryButton.setAttribute(rootAttr, "selection-panel-retry");
@@ -378,14 +377,10 @@ function createSelectionPanelRenderer(options = {}) {
 			onRetry({ ...state.retryPayload });
 		});
 
-		identity.appendChild(icon);
-		identity.appendChild(title);
-		identity.appendChild(language);
-		header.appendChild(identity);
-		header.appendChild(closeButton);
 		footer.appendChild(expandButton);
 		footer.appendChild(retryButton);
-		panel.appendChild(header);
+		panel.appendChild(decoration);
+		panel.appendChild(closeButton);
 		panel.appendChild(body);
 		panel.appendChild(footer);
 
@@ -400,13 +395,11 @@ function createSelectionPanelRenderer(options = {}) {
 		return panel;
 	}
 
-	function renderLoadingBody(body, targetLanguage) {
+	function renderLoadingBody(body) {
 		const status = createTextElement(
 			"span",
 			"selection-panel-status",
-			targetLanguage
-				? `Translating to ${targetLanguage}…`
-				: "Translating selected text…",
+			"Translating…",
 		);
 		const skeleton = doc.createElement("span");
 
@@ -437,29 +430,22 @@ function createSelectionPanelRenderer(options = {}) {
 		state.expanded = false;
 
 		const panel = getPanel();
-		const title = panel.querySelector(`[${rootAttr}="selection-panel-title"]`);
-		const language = panel.querySelector(
-			`[${rootAttr}="selection-panel-language"]`,
+		const styleId = normalizeSelectionStyleId(
+			payload.translationAppearance?.selection?.styleId,
 		);
+		panel.setAttribute("data-translate-style", styleId);
+		panel
+			.querySelector(`[${rootAttr}="selection-panel-decoration"]`)
+			?.setAttribute(
+				"data-translate-decoration",
+				SELECTION_STYLES[styleId].decoration,
+			);
 		const body = panel.querySelector(`[${rootAttr}="selection-panel-body"]`);
-		const footer = panel.querySelector(
-			`[${rootAttr}="selection-panel-footer"]`,
-		);
-		const expandButton = panel.querySelector(
-			`[${rootAttr}="selection-panel-expand"]`,
-		);
 		const retryButton = panel.querySelector(
 			`[${rootAttr}="selection-panel-retry"]`,
 		);
 
 		panel.setAttribute("data-state", panelState);
-		if (title) {
-			title.textContent =
-				panelState === "error" ? "Translation failed" : "Translation";
-		}
-		if (language) {
-			language.textContent = payload.targetLanguage || "Target language";
-		}
 		if (!body) {
 			return panel;
 		}
@@ -478,7 +464,7 @@ function createSelectionPanelRenderer(options = {}) {
 			body.replaceChildren();
 
 			if (panelState === "loading") {
-				renderLoadingBody(body, payload.targetLanguage);
+				renderLoadingBody(body);
 				return;
 			}
 
@@ -504,10 +490,6 @@ function createSelectionPanelRenderer(options = {}) {
 		if (retryButton) {
 			retryButton.hidden = panelState !== "error";
 			retryButton.disabled = false;
-		}
-		updateLayoutState(panel, body, expandButton, panelState);
-		if (footer) {
-			footer.hidden = Boolean(expandButton?.hidden && retryButton?.hidden);
 		}
 		applyPosition(panel);
 		return panel;

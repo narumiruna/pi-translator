@@ -96,7 +96,7 @@ function buildMockTranslationText(text) {
 	return `[mock:${preview}${suffix}]`;
 }
 
-function buildMockTranslations(requestPayload) {
+function parseMockRequest(requestPayload) {
 	const input = Array.isArray(requestPayload?.input)
 		? requestPayload.input
 		: [];
@@ -110,10 +110,17 @@ function buildMockTranslations(requestPayload) {
 			? [sourcePayload]
 			: [{ id: "sample", text: "Hello world." }];
 
-	return sourceItems.map((item) => ({
-		id: String(item.id),
-		translatedText: buildMockTranslationText(item.text),
-	}));
+	return {
+		targetLanguage: sourcePayload?.targetLanguage,
+		translations: sourceItems.map((item) => ({
+			id: String(item.id),
+			translatedText: buildMockTranslationText(item.text),
+		})),
+	};
+}
+
+function buildMockTranslations(requestPayload) {
+	return parseMockRequest(requestPayload).translations;
 }
 
 async function createMockApiServer(options = {}) {
@@ -184,8 +191,10 @@ async function createMockApiServer(options = {}) {
 					requestPayload = {};
 				}
 
-				const translations = buildMockTranslations(requestPayload);
+				const { translations, targetLanguage } =
+					parseMockRequest(requestPayload);
 
+				record.targetLanguage = targetLanguage;
 				record.itemIds = translations.map((translation) => translation.id);
 				state.responseItemIds.push(...record.itemIds);
 

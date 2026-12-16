@@ -24,17 +24,27 @@ function createOptionsDraft(input) {
 function updateDraftField(draft, path, value) {
 	const keys = Array.isArray(path) ? path : [path];
 	const next = clone(draft);
-	let target = next;
+	if (keys[0] === "translationAppearance") {
+		if (keys[1] === "selection" && keys[2] === "styleId") {
+			next.translationAppearance.selection = Appearance.applySelectionStyle(
+				next.translationAppearance.selection,
+				value,
+			);
+			return next;
+		}
 
+		if (keys[1] === "inline") {
+			next.translationAppearance.presetId = "custom";
+		}
+	}
+
+	let target = next;
 	for (const key of keys.slice(0, -1)) {
 		target[key] = { ...target[key] };
 		target = target[key];
 	}
 
 	target[keys.at(-1)] = value;
-	if (keys[0] === "translationAppearance" && keys.at(-1) !== "presetId") {
-		next.translationAppearance.presetId = "custom";
-	}
 
 	return next;
 }
@@ -90,7 +100,7 @@ function applyAppearancePreset(draft, presetId) {
 
 	return {
 		...draft,
-		translationAppearance: Appearance.normalizeTranslationAppearance(preset),
+		translationAppearance: preset,
 	};
 }
 

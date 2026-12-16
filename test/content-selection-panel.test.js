@@ -297,11 +297,15 @@ test("selection panel renderer cleanup removes lifecycle handlers", () => {
 
 	assert.equal(harness.listeners.has("keydown"), true);
 	assert.equal(harness.viewportListeners.has("resize"), true);
-	assert.equal(
-		harness.document.querySelector('[data-ot-role="selection-panel-icon"]')
-			?.textContent,
-		"TR",
+	const panel = harness.document.querySelector(
+		'[data-ot-role="selection-panel"]',
 	);
+	assert.equal(panel.getAttribute("data-translate-style"), "mist-blue");
+	assert.equal(
+		panel.querySelector('[data-ot-role="selection-panel-status"]').textContent,
+		"Translating…",
+	);
+	assert.doesNotMatch(panel.textContent, /日本語|Translation|TR/);
 
 	harness.renderer.cleanup();
 
@@ -311,6 +315,52 @@ test("selection panel renderer cleanup removes lifecycle handlers", () => {
 		harness.document.querySelector('[data-ot-role="selection-panel"]'),
 		null,
 	);
+});
+
+test("a reused panel switches decoration without adding a heading or editing the translation", () => {
+	const { document, renderer } = createRendererHarness();
+	const translation = "Translation: Traditional Chinese (Taiwan)";
+	const panel = renderer.update({ translation });
+	for (const [id, decoration] of [
+		["jade-note", "line"],
+		["warm-paper", "ribbon"],
+		["mist-blue", "icon"],
+		["__proto__", "icon"],
+	]) {
+		const payload = {
+			requestId: id,
+			targetLanguage: "Traditional Chinese (Taiwan)",
+			translationAppearance: { selection: { styleId: id } },
+		};
+		renderer.renderPlaceholder(payload);
+		assert.equal(
+			panel.getAttribute("data-translate-style"),
+			id === "__proto__" ? "mist-blue" : id,
+		);
+		assert.equal(
+			panel
+				.querySelector(`[data-translate-decoration="${decoration}"]`)
+				.getAttribute("aria-hidden"),
+			"true",
+		);
+		renderer.renderTranslation({ ...payload, translation });
+		assert.equal(
+			document.querySelector('[data-ot-role="selection-panel"]'),
+			panel,
+		);
+		assert.equal(
+			panel.querySelector('[data-ot-role="selection-panel-body"]').textContent,
+			translation,
+		);
+		assert.equal(
+			panel.querySelector('[data-ot-role="selection-panel-header"]'),
+			null,
+		);
+		assert.equal(
+			panel.querySelector('[data-ot-role="selection-panel-footer"]').hidden,
+			true,
+		);
+	}
 });
 
 test("selection panel renderer close reports cleared panels", () => {
@@ -494,12 +544,31 @@ test("selection panel reflows from an anchored desktop position on resize", () =
 	assert.equal(panel.style.width, "");
 });
 
+test("reflow restores the expand control when a compact translation no longer fits", () => {
+	const { renderer, viewportListeners } = createRendererHarness();
+	const panel = renderer.update({ translation: "A short result." });
+	const body = panel.querySelector('[data-ot-role="selection-panel-body"]');
+	const footer = panel.querySelector('[data-ot-role="selection-panel-footer"]');
+	const expand = panel.querySelector('[data-ot-role="selection-panel-expand"]');
+	assert.equal(footer.hidden, true);
+	body.scrollHeight = body.clientHeight + 20;
+	viewportListeners.get("resize")();
+	assert.equal(footer.hidden, false);
+	assert.equal(expand.hidden, false);
+	expand.click();
+	assert.equal(expand.getAttribute("aria-expanded"), "true");
+	body.scrollHeight = body.clientHeight;
+	viewportListeners.get("resize")();
+	assert.equal(footer.hidden, true);
+	assert.equal(expand.getAttribute("aria-expanded"), "false");
+});
+
 test("selection panel renderer measures reused content in collapsed state", () => {
 	let measuredExpandedState = "";
 	const attributes = {
 		"data-expanded": "true",
 	};
-	const title = {};
+	const footer = { hidden: false };
 	const expandButton = {
 		hidden: true,
 		setAttribute(name, value) {
@@ -533,9 +602,12 @@ test("selection panel renderer measures reused content in collapsed state", () =
 	const panel = {
 		offsetHeight: 120,
 		offsetWidth: 280,
+		getAttribute(name) {
+			return attributes[name];
+		},
 		querySelector(selector) {
-			if (selector === '[data-ot-role="selection-panel-title"]') {
-				return title;
+			if (selector === '[data-ot-role="selection-panel-footer"]') {
+				return footer;
 			}
 
 			if (selector === '[data-ot-role="selection-panel-body"]') {

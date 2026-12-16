@@ -80,6 +80,197 @@ async function expectAppearanceLimits(page) {
 	);
 }
 
+async function expectSelectionStyleKeyboard(page) {
+	const select = page.getByRole("combobox", { name: "Panel Style" });
+	assert.equal(await select.getAttribute("id"), "selection-panel-style");
+	assert.equal(await select.inputValue(), "mist-blue");
+	assert.equal(
+		await page.getByRole("heading", { name: "Selection Panel" }).isVisible(),
+		true,
+	);
+	assert.deepEqual(
+		await select.evaluate((element) =>
+			Array.from(element.options, (option) => [option.value, option.label]),
+		),
+		[
+			["mist-blue", "Mist Blue"],
+			["jade-note", "Jade Note"],
+			["warm-paper", "Warm Paper"],
+		],
+	);
+	await select.focus();
+	await page.keyboard.press("Tab");
+	await page.keyboard.press("Shift+Tab");
+	for (const [key, style] of [
+		["ArrowDown", "jade-note"],
+		["ArrowDown", "warm-paper"],
+		["Home", "mist-blue"],
+		["End", "warm-paper"],
+	]) {
+		await page.keyboard.press(key);
+		assert.equal(
+			await select.evaluate((element) => element === document.activeElement),
+			true,
+		);
+		assert.equal(await select.inputValue(), style);
+		assert.equal(
+			await page
+				.locator("#selection-appearance-preview")
+				.getAttribute("data-translate-style"),
+			style,
+		);
+	}
+	assert.equal(
+		await page.locator("#translation-appearance-preset").inputValue(),
+		"calm-reading",
+	);
+}
+
+async function expectSelectionPreview(page, styleId, theme, width) {
+	const { SELECTION_STYLES } = await import("../src/shared/selection-style.js");
+	const { hexToRgbaColor } = await import("../src/shared/appearance.js");
+	const colors = SELECTION_STYLES[styleId][theme];
+	const preview = page.locator("#selection-appearance-preview");
+	const actual = await preview.evaluate(
+		(element, { colors, width }) => {
+			const body = element.querySelector("p");
+			const close = element.querySelector(".selection-preview-close");
+			const decoration = element.querySelector(
+				'span[data-translate-decoration][aria-hidden="true"]',
+			);
+			const card = element.getBoundingClientRect();
+			const stage = element.parentElement;
+			const parent = stage.getBoundingClientRect();
+			const stageStyle = getComputedStyle(stage);
+			const available =
+				stage.clientWidth -
+				parseFloat(stageStyle.paddingLeft) -
+				parseFloat(stageStyle.paddingRight);
+			const range = document.createRange();
+			range.selectNodeContents(body);
+			const lines = [...range.getClientRects()];
+			const mark = decoration.getBoundingClientRect();
+			const button = close.getBoundingClientRect();
+			const overlaps = (a, b) =>
+				a.left < b.right &&
+				a.right > b.left &&
+				a.top < b.bottom &&
+				a.bottom > b.top;
+			const inside = (rect) =>
+				rect.width > 0 &&
+				rect.height > 0 &&
+				rect.left >= card.left &&
+				rect.right <= card.right &&
+				rect.top >= card.top &&
+				rect.bottom <= card.bottom;
+			const panelStyle = getComputedStyle(element);
+			const textStyle = getComputedStyle(body);
+			const expected = document.createElement("span").style;
+			expected.color = colors.textColor;
+			expected.backgroundColor = colors.accentColor;
+			const copy = element.cloneNode(true);
+			copy.querySelector(".selection-preview-close").remove();
+			copy.querySelector("p").remove();
+			return {
+				styleId: element.dataset.translateStyle,
+				text: body.textContent.trim(),
+				extraText: copy.textContent.trim(),
+				accent: getComputedStyle(decoration).backgroundColor,
+				expectedAccent: expected.backgroundColor,
+				decoration: decoration.dataset.translateDecoration,
+				markWidth: getComputedStyle(decoration).width,
+				background: panelStyle.backgroundColor,
+				image: panelStyle.backgroundImage,
+				radius: panelStyle.borderRadius,
+				color: textStyle.color,
+				expectedColor: expected.color,
+				font: textStyle.fontFamily,
+				fontSize: textStyle.fontSize,
+				lineHeight: textStyle.lineHeight,
+				fits:
+					card.left >= Math.max(0, parent.left) &&
+					card.right <= Math.min(innerWidth, parent.right) &&
+					Math.abs(parseFloat(panelStyle.width) - Math.min(width, available)) <
+						1 &&
+					lines.length > 0 &&
+					lines[0].top < button.bottom &&
+					[mark, button, ...lines].every(inside),
+				overlap:
+					overlaps(mark, button) ||
+					lines.some((line) => overlaps(line, mark) || overlaps(line, button)),
+			};
+		},
+		{ colors, width },
+	);
+	const label = `${styleId} ${theme} ${width}px at ${page.viewportSize().width}px`;
+	assert.equal(actual.styleId, styleId);
+	assert.ok(actual.text);
+	assert.equal(
+		actual.extraText,
+		"",
+		"Only the translated text should appear in the preview.",
+	);
+	assert.equal(
+		actual.background,
+		hexToRgbaColor(colors.surfaceColor, 97),
+		label,
+	);
+	assert.equal(actual.color, actual.expectedColor, label);
+	assert.equal(actual.accent, actual.expectedAccent, label);
+	assert.equal(actual.fontSize, "15px");
+	assert.equal(actual.lineHeight, "22.5px");
+	assert.equal(actual.radius, `${SELECTION_STYLES[styleId].borderRadiusPx}px`);
+	assert.equal(actual.decoration, SELECTION_STYLES[styleId].decoration);
+	assert.match(
+		actual.font,
+		styleId === "warm-paper" ? /, serif$/u : /sans-serif$/u,
+	);
+	if (styleId === "mist-blue") assert.match(actual.image, /gradient\(/u);
+	if (styleId === "jade-note") assert.equal(actual.markWidth, "3px");
+	assert.ok(actual.fits, `Clipped preview or incorrect width: ${label}`);
+	assert.ok(
+		!actual.overlap,
+		`Overlapping text, decoration or close control: ${label}`,
+	);
+}
+
+async function expectSelectionPreviewLayouts(page) {
+	const style = page.locator("#selection-panel-style");
+	const width = page.locator("#selection-width");
+	assert.equal(await width.inputValue(), "280");
+	// At 960px the single-column stage has room for the full 480px preview.
+	await page.setViewportSize({ width: 960, height: 900 });
+	for (const styleId of ["mist-blue", "jade-note", "warm-paper"]) {
+		await style.selectOption(styleId);
+		for (const theme of ["dark", "light"]) {
+			await page.locator(`[data-appearance-theme="${theme}"]`).click();
+			for (const size of [240, 280, 480]) {
+				await width.fill(String(size));
+				await expectSelectionPreview(page, styleId, theme, size);
+			}
+		}
+	}
+	for (const viewport of [320, 1280]) {
+		await page.setViewportSize({ width: viewport, height: 900 });
+		if (viewport === 1280) {
+			await page.evaluate(() => {
+				document.documentElement.style.zoom = "2";
+			});
+		}
+		for (const styleId of ["mist-blue", "jade-note", "warm-paper"]) {
+			await style.selectOption(styleId);
+			await expectSelectionPreview(page, styleId, "light", 480);
+		}
+	}
+	await page.evaluate(() => {
+		document.documentElement.style.zoom = "";
+	});
+	assert.equal(
+		await page.locator("#translation-appearance-preset").inputValue(),
+		"calm-reading",
+	);
+}
+
 async function expectSaveActionsInViewport(page) {
 	const actions = await page
 		.locator(".save-bar-actions button")
@@ -951,6 +1142,7 @@ async function main() {
 
 		await appearanceTab.click();
 		await expectAppearanceLimits(page);
+		await expectSelectionStyleKeyboard(page);
 		await page
 			.locator("#selection-panel-position-mode")
 			.selectOption("bottom-right");
@@ -1069,6 +1261,10 @@ async function main() {
 		assert.equal(await thinkingLevel.inputValue(), "high");
 		assert.equal(await page.locator('input[type="password"]').count(), 0);
 		assert.equal(
+			await page.locator("#selection-panel-style").inputValue(),
+			"warm-paper",
+		);
+		assert.equal(
 			await page.locator("#selection-panel-position-mode").inputValue(),
 			"bottom-right",
 		);
@@ -1086,6 +1282,7 @@ async function main() {
 		assert.equal(await toolbarToggle.isChecked(), true);
 
 		await appearanceTab.click();
+		await expectSelectionPreview(page, "warm-paper", "light", 280);
 		const typography = page.getByRole("button", { name: "Typography" });
 		await typography.click();
 		await page.locator("#inline-font-size").fill("99");
@@ -1096,6 +1293,14 @@ async function main() {
 		assert.equal(await typography.getAttribute("aria-expanded"), "true");
 		await page.locator("#inline-font-size").fill("16");
 		await page.locator("#reset-appearance-button").click();
+		assert.equal(
+			await page.locator("#selection-panel-style").inputValue(),
+			"mist-blue",
+		);
+		assert.equal(
+			await page.locator("#translation-appearance-preset").inputValue(),
+			"calm-reading",
+		);
 		await typography.click();
 
 		for (const colorScheme of ["light", "dark"]) {
@@ -1137,8 +1342,8 @@ async function main() {
 		);
 
 		await typography.click();
-		await page.locator("#selection-width").fill("480");
 		await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+		await expectSelectionPreviewLayouts(page);
 		await expectResponsiveLayout(page, 320, 720);
 		assert.equal(
 			await page

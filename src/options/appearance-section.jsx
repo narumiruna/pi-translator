@@ -9,6 +9,7 @@ import {
 import { Button, Card, Heading, Text } from "@radix-ui/themes";
 import { Accordion, ToggleGroup } from "radix-ui";
 import { APPEARANCE_LIMITS } from "../shared/appearance.js";
+import { SELECTION_STYLES } from "../shared/selection-style.js";
 import {
 	ReadingAppearancePreview,
 	SelectionAppearancePreview,
@@ -427,6 +428,20 @@ function AppearanceSection({
 
 				<div className="appearance-control-grid selection-controls">
 					<NativeSelect
+						id="selection-panel-style"
+						label="Panel Style"
+						onChange={(event) =>
+							onAppearanceField(["selection", "styleId"], event.target.value)
+						}
+						value={selection.styleId}
+					>
+						{Object.entries(SELECTION_STYLES).map(([id, style]) => (
+							<option key={id} value={id}>
+								{style.label}
+							</option>
+						))}
+					</NativeSelect>
+					<NativeSelect
 						id="selection-panel-position-mode"
 						label="Panel Position"
 						name="selectionPanelPositionMode"
@@ -476,7 +491,6 @@ function AppearanceSection({
 					<SelectionAppearancePreview
 						appearance={appearance}
 						previewTheme={previewTheme}
-						targetLanguage={draft.targetLanguage}
 					/>
 				</div>
 				<Text

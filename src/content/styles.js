@@ -1,3 +1,5 @@
+import { selectionPanelCss } from "../shared/selection-panel-css.js";
+
 export function applyContentStyles(options = {}) {
 	const {
 		appearance,
@@ -372,21 +374,22 @@ export function applyContentStyles(options = {}) {
         display: block;
         width: min(${selectionAppearance.widthPx}px, calc(100vw - 24px));
         max-width: min(${selectionAppearance.widthPx}px, calc(100vw - 24px));
-        padding: 14px;
         overflow: hidden;
-        border: 1px solid rgba(60, 60, 67, 0.12);
         border-radius: ${selectionAppearance.borderRadiusPx}px;
-        background: ${selectionLightBackground};
-        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08), 0 18px 52px rgba(0, 0, 0, 0.14);
+        background-color: ${selectionLightBackground};
+        --pt-panel-accent: ${selectionAppearance.light.accentColor};
+        --pt-panel-focus: ${selectionAppearance.light.textColor};
         color: ${selectionAppearance.light.textColor};
-        font: 400 ${selectionAppearance.fontSizePx}px/${selectionAppearance.lineHeight} -apple-system, BlinkMacSystemFont, "SF Pro Text", "Noto Sans TC", system-ui, sans-serif;
-        text-align: start;
+        font-size: ${selectionAppearance.fontSizePx}px;
+        line-height: ${selectionAppearance.lineHeight};
         color-scheme: light dark;
         isolation: isolate;
         backdrop-filter: blur(24px) saturate(1.15);
         -webkit-backdrop-filter: blur(24px) saturate(1.15);
         animation: ot-panel-in 0.16s ease-out;
       }
+
+      ${selectionPanelCss(`.translation[${ROOT_ATTR}="selection-panel"]`, `[${ROOT_ATTR}="selection-panel-close"]`)}
 
       .translation[${ROOT_ATTR}="selection-panel"] *,
       .translation[${ROOT_ATTR}="selection-panel"] *::before,
@@ -400,100 +403,28 @@ export function applyContentStyles(options = {}) {
 
       @media (prefers-color-scheme: dark) {
         .translation[${ROOT_ATTR}="selection-panel"] {
-          background: ${selectionDarkBackground};
-          border-color: rgba(255, 255, 255, 0.11);
+          background-color: ${selectionDarkBackground};
+          --pt-panel-accent: ${selectionAppearance.dark.accentColor};
+          --pt-panel-focus: ${selectionAppearance.dark.textColor};
           color: ${selectionAppearance.dark.textColor};
           box-shadow: 0 2px 8px rgba(0, 0, 0, 0.34), 0 20px 56px rgba(0, 0, 0, 0.44);
         }
       }
 
-      .translation [${ROOT_ATTR}="selection-panel-header"] {
-        all: initial;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        min-width: 0;
-        margin: 0 0 12px;
-        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Noto Sans TC", system-ui, sans-serif;
-      }
-
-      .translation [${ROOT_ATTR}="selection-panel-identity"] {
-        all: initial;
-        display: flex;
-        flex: 1 1 auto;
-        align-items: center;
-        gap: 7px;
-        min-width: 0;
-        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Noto Sans TC", system-ui, sans-serif;
-      }
-
-      .translation [${ROOT_ATTR}="selection-panel-icon"] {
-        all: initial;
-        display: inline-flex;
-        flex: 0 0 auto;
-        align-items: center;
-        justify-content: center;
-        width: 28px;
-        height: 28px;
-        border-radius: 8px;
-        background: ${selectionLightAccentSoft};
-        color: ${selectionAppearance.light.accentColor};
-        font: 650 12px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-      }
-
-      .translation [${ROOT_ATTR}="selection-panel-title"] {
-        all: initial;
-        flex: 0 1 auto;
-        min-width: 0;
-        margin: 0;
-        color: ${selectionAppearance.light.textColor};
-        font: 650 13px/1.3 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
-        letter-spacing: -0.01em;
-      }
-
-      .translation [${ROOT_ATTR}="selection-panel-language"] {
-        all: initial;
-        display: inline-flex;
-        flex: 0 1 auto;
-        align-items: center;
-        min-width: 0;
-        padding: 4px 7px;
-        border: 1px solid rgba(60, 60, 67, 0.1);
-        border-radius: 999px;
-        background: rgba(60, 60, 67, 0.055);
-        color: ${selectionAppearance.light.textColor};
-        font: 550 11px/1.25 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Noto Sans TC", system-ui, sans-serif;
-        overflow-wrap: anywhere;
-      }
-
-      .translation [${ROOT_ATTR}="selection-panel-close"] {
-        all: initial;
-        display: inline-flex;
-        flex: 0 0 auto;
-        align-items: center;
-        justify-content: center;
-        width: 32px;
-        height: 32px;
-        margin: -2px -3px -2px 0;
-        border: 0;
-        border-radius: 9px;
-        background: transparent;
-        color: #6c6c70;
+      .translation[${ROOT_ATTR}="selection-panel"] > [${ROOT_ATTR}="selection-panel-close"] {
         cursor: pointer;
-        font: 450 19px/1 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-        transition: background 0.14s ease, color 0.14s ease;
       }
 
-      .translation [${ROOT_ATTR}="selection-panel-close"]:hover {
-        background: rgba(60, 60, 67, 0.09);
-        color: #2c2c2e;
+      .translation[${ROOT_ATTR}="selection-panel"] > [${ROOT_ATTR}="selection-panel-close"]:hover {
+        background: color-mix(in srgb, currentColor 10%, transparent);
+        opacity: 1;
       }
 
       .translation [${ROOT_ATTR}="selection-panel-close"]:focus-visible,
       .translation [${ROOT_ATTR}="selection-panel-expand"]:focus-visible,
       .translation [${ROOT_ATTR}="selection-panel-retry"]:focus-visible {
-        outline: 3px solid ${selectionLightAccentSoft};
+        outline: 2px solid var(--pt-panel-focus);
+        opacity: 1;
         outline-offset: 2px;
       }
 
@@ -503,14 +434,19 @@ export function applyContentStyles(options = {}) {
         max-height: ${SELECTION_PANEL_COMPACT_MAX_BODY_HEIGHT}px;
         overflow: auto;
         margin: 0;
-        padding: 0 2px 0 0;
-        color: ${selectionAppearance.light.textColor};
-        font: 400 ${selectionAppearance.fontSizePx}px/${selectionAppearance.lineHeight} -apple-system, BlinkMacSystemFont, "SF Pro Text", "Noto Sans TC", system-ui, sans-serif;
+        color: inherit;
+        font: inherit;
         white-space: pre-wrap;
+        text-wrap: pretty;
         overflow-wrap: anywhere;
         word-break: normal;
         text-decoration: none;
         scrollbar-width: thin;
+      }
+
+      /* A short result wraps under the floated close button. A scrollable body needs its own column. */
+      .translation[${ROOT_ATTR}="selection-panel"][data-state="ready"]:has(> [${ROOT_ATTR}="selection-panel-footer"][hidden]) [${ROOT_ATTR}="selection-panel-body"] {
+        overflow: clip;
       }
 
       .translation[${ROOT_ATTR}="selection-panel"][data-expanded="true"] [${ROOT_ATTR}="selection-panel-body"] {
@@ -556,7 +492,7 @@ export function applyContentStyles(options = {}) {
         display: block;
         margin: 0;
         color: ${selectionAppearance.light.textColor};
-        font: 400 ${selectionAppearance.fontSizePx}px/${selectionAppearance.lineHeight} -apple-system, BlinkMacSystemFont, "SF Pro Text", "Noto Sans TC", system-ui, sans-serif;
+        font: inherit;
         overflow-wrap: anywhere;
       }
 
@@ -615,45 +551,14 @@ export function applyContentStyles(options = {}) {
       }
 
       @media (prefers-color-scheme: dark) {
-        .translation [${ROOT_ATTR}="selection-panel-icon"],
         .translation [${ROOT_ATTR}="selection-panel-expand"] {
           background: ${selectionDarkAccentSoft};
-        }
-
-        .translation [${ROOT_ATTR}="selection-panel-icon"] {
-          color: ${selectionAppearance.dark.accentColor};
-        }
-
-        .translation [${ROOT_ATTR}="selection-panel-expand"] {
           color: ${selectionAppearance.dark.textColor};
         }
 
-        .translation [${ROOT_ATTR}="selection-panel-title"],
-        .translation [${ROOT_ATTR}="selection-panel-language"],
-        .translation [${ROOT_ATTR}="selection-panel-body"],
         .translation [${ROOT_ATTR}="selection-panel-status"],
         .translation [${ROOT_ATTR}="selection-panel-error-message"] {
           color: ${selectionAppearance.dark.textColor};
-        }
-
-        .translation [${ROOT_ATTR}="selection-panel-language"] {
-          border-color: rgba(255, 255, 255, 0.1);
-          background: rgba(255, 255, 255, 0.07);
-        }
-
-        .translation [${ROOT_ATTR}="selection-panel-close"] {
-          color: #aeaeb2;
-        }
-
-        .translation [${ROOT_ATTR}="selection-panel-close"]:hover {
-          background: rgba(255, 255, 255, 0.1);
-          color: #f2f2f7;
-        }
-
-        .translation [${ROOT_ATTR}="selection-panel-close"]:focus-visible,
-        .translation [${ROOT_ATTR}="selection-panel-expand"]:focus-visible,
-        .translation [${ROOT_ATTR}="selection-panel-retry"]:focus-visible {
-          outline-color: ${selectionDarkAccentSoft};
         }
 
         .translation [${ROOT_ATTR}="selection-panel-retry"] {
@@ -668,12 +573,6 @@ export function applyContentStyles(options = {}) {
       }
 
       @media (pointer: coarse) {
-        .translation [${ROOT_ATTR}="selection-panel-close"] {
-          width: 44px;
-          height: 44px;
-          margin-block: -8px;
-        }
-
         .translation [${ROOT_ATTR}="selection-panel-expand"],
         .translation [${ROOT_ATTR}="selection-panel-retry"] {
           min-height: 44px;
