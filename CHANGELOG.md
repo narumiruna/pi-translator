@@ -1,5 +1,15 @@
 # pi-translator
 
+## 0.2.0
+
+### Minor Changes
+
+- 5e1d69b: Find the target language and connection controls at the top of Translation settings.
+  Preview page text, selected text, and YouTube subtitles locally before saving.
+  Discard unsaved edits across sections without changing credentials or permissions.
+- 361356e: Choose Mist Blue, Jade Note, or Warm Paper for selected-text translations.
+  The compact panel shows the translation without a heading or target language label.
+
 ## 0.1.7
 
 ### Patch Changes
