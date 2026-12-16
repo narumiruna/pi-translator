@@ -13,6 +13,8 @@ const {
 	getOptionsUrl,
 	launchExtensionContext,
 	saveOptions,
+	selectAppearanceEditor,
+	selectSettingsSection,
 	takeScreenshot,
 	waitFor,
 } = require("./lib/extension-test-helpers.cjs");
@@ -154,6 +156,35 @@ async function expandDisclosure(button, content, label) {
 	);
 }
 
+async function expectCustomPreset(page) {
+	const panel = page.locator('[data-panel="appearance"]');
+	await panel.getByText("Custom", { exact: true }).waitFor();
+	assert.equal(
+		await panel
+			.locator('input[name="translationAppearancePreset"]:checked')
+			.count(),
+		0,
+	);
+}
+
+async function expectMobilePreview(page, id) {
+	const preview = page.locator(`#${id}`);
+	await preview.waitFor({ state: "visible" });
+	assert.ok(
+		await preview.evaluate((element) => {
+			const rect = element.getBoundingClientRect();
+			const parent = element.parentElement.getBoundingClientRect();
+			return (
+				rect.width > 0 &&
+				rect.left >= Math.max(0, parent.left) &&
+				rect.right <= Math.min(innerWidth, parent.right) &&
+				element.scrollWidth <= element.clientWidth
+			);
+		}),
+		`${id} must fit inside its parent and the 390px options viewport.`,
+	);
+}
+
 async function runAppearanceOptionsSmoke(
 	context,
 	extensionId,
@@ -186,11 +217,13 @@ async function runAppearanceOptionsSmoke(
 
 	const page = await context.newPage();
 	await page.goto(optionsUrl, { waitUntil: "domcontentloaded" });
-	await page.locator('[data-tab="appearance"]').click();
+	await selectSettingsSection(page, "appearance");
+	const calmReading = page.locator(
+		'input[name="translationAppearancePreset"][value="calm-reading"]',
+	);
 	await waitFor(
 		async () =>
-			(await page.locator("#translation-appearance-preset").inputValue()) ===
-				"calm-reading" &&
+			(await calmReading.isChecked()) &&
 			(await page.locator("#provider-value").inputValue()) ===
 				"openai-compatible" &&
 			(await page.locator("#custom-base-url").inputValue()) === config.baseUrl,
@@ -202,7 +235,9 @@ async function runAppearanceOptionsSmoke(
 		(await page.locator("#save-state").textContent()) || "",
 		/No unsaved changes/i,
 	);
+	await selectAppearanceEditor(page, "selection");
 	const preview = page.locator("#selection-appearance-preview");
+	await preview.waitFor({ state: "visible" });
 	assert.equal(await preview.getAttribute("data-translate-style"), "mist-blue");
 	assert.equal(
 		await preview
@@ -226,7 +261,10 @@ async function runAppearanceOptionsSmoke(
 		),
 	);
 
-	await page.locator("#translation-appearance-preset").selectOption("minimal");
+	await selectAppearanceEditor(page, "inline");
+	await page
+		.locator('input[name="translationAppearancePreset"][value="minimal"]')
+		.check();
 	await waitFor(
 		async () =>
 			(await page.locator("#inline-show-background").isChecked()) === false &&
@@ -238,7 +276,7 @@ async function runAppearanceOptionsSmoke(
 	);
 	assert.match(
 		(await page.locator("#save-state").textContent()) || "",
-		/Unsaved changes/i,
+		/Unsaved changes/u,
 	);
 	assert.equal(await page.locator("#inline-accent-width").inputValue(), "1");
 	assert.equal(await page.locator("#inline-show-label").isChecked(), false);
@@ -253,35 +291,28 @@ async function runAppearanceOptionsSmoke(
 		/inherit the host page color/i,
 	);
 
-	const readingPanel = page.locator('[aria-labelledby="reading-style-title"]');
 	const fontSizeInput = page.locator("#inline-font-size");
+	assert.equal(await fontSizeInput.isVisible(), true);
 	await expandDisclosure(
-		readingPanel.getByRole("button", { name: "Typography" }),
-		fontSizeInput,
+		page.getByRole("button", { name: "Typography" }),
+		page.locator("#inline-font-family"),
 		"Typography",
 	);
 	await fontSizeInput.fill("19");
-	assert.equal(
-		await page.locator("#translation-appearance-preset").inputValue(),
-		"custom",
-	);
+	await expectCustomPreset(page);
 	const backgroundToggle = page.locator("#inline-show-background");
+	await backgroundToggle.check();
 	await expandDisclosure(
-		readingPanel.getByRole("button", { name: "Layout" }),
-		backgroundToggle,
+		page.getByRole("button", { name: "Layout" }),
+		page.locator("#inline-accent-width"),
 		"Layout",
 	);
-	await backgroundToggle.evaluate((input) => {
-		if (!input.checked) {
-			input.click();
-		}
-	});
 	await waitFor(async () => backgroundToggle.isChecked(), {
 		timeoutMessage: "Background appearance toggle did not settle.",
 	});
 	const lightBackgroundInput = page.locator("#inline-light-background");
 	await expandDisclosure(
-		readingPanel.getByRole("button", { name: "Light Colors" }),
+		page.getByRole("button", { name: "Light Colors" }),
 		lightBackgroundInput,
 		"Light Colors",
 	);
@@ -312,14 +343,11 @@ async function runAppearanceOptionsSmoke(
 	);
 
 	await page.locator("#reset-appearance-button").click();
-	assert.equal(
-		await page.locator("#translation-appearance-preset").inputValue(),
-		"calm-reading",
-	);
+	assert.equal(await calmReading.isChecked(), true);
 	assert.equal(await page.locator("#inline-font-size").inputValue(), "14");
 	assert.match(
 		(await page.locator("#save-state").textContent()) || "",
-		/Unsaved changes/i,
+		/Unsaved changes/u,
 	);
 	assert.deepEqual(
 		await page.evaluate(() =>
@@ -346,45 +374,23 @@ async function runAppearanceOptionsSmoke(
 	});
 
 	const persistedPage = await context.newPage();
-	await persistedPage.goto(optionsUrl, { waitUntil: "domcontentloaded" });
-	await persistedPage.locator('[data-tab="appearance"]').click();
-	await waitFor(
-		async () =>
-			(await persistedPage
-				.locator("#translation-appearance-preset")
-				.inputValue()) === "custom",
-		{
-			timeoutMessage: "Custom appearance did not persist after reload.",
-		},
-	);
-	assert.equal(
-		await persistedPage.locator("#inline-font-family").inputValue(),
-		"inherit",
-	);
-	assert.equal(
-		await persistedPage.locator("#selection-width").inputValue(),
-		"360",
-	);
 	await persistedPage.setViewportSize({ width: 390, height: 844 });
-	const mobilePreviewBounds = await persistedPage.evaluate(() => ({
-		viewportWidth: innerWidth,
-		bounds: [
-			"reading-preview",
-			"reading-preview-translation",
-			"selection-appearance-preview",
-		].map((id) => {
-			const element = document.getElementById(id);
-			const rect = element.getBoundingClientRect();
-
-			return { id, left: rect.left, right: rect.right };
-		}),
-	}));
-	for (const bound of mobilePreviewBounds.bounds) {
-		assert.ok(
-			bound.left >= 0 && bound.right <= mobilePreviewBounds.viewportWidth,
-			`${bound.id} must stay inside the 390px options viewport.`,
-		);
+	await persistedPage.goto(optionsUrl, { waitUntil: "domcontentloaded" });
+	await selectSettingsSection(persistedPage, "appearance");
+	await expectCustomPreset(persistedPage);
+	for (const [selector, value] of Object.entries(CUSTOM_APPEARANCE_VALUES)) {
+		const field = persistedPage.locator(selector);
+		if (typeof value === "boolean") {
+			assert.equal(await field.isChecked(), value, selector);
+		} else {
+			assert.equal(await field.inputValue(), String(value), selector);
+		}
 	}
+	await expectMobilePreview(persistedPage, "reading-preview");
+	await expectMobilePreview(persistedPage, "reading-preview-translation");
+	await selectAppearanceEditor(persistedPage, "selection");
+	await expectMobilePreview(persistedPage, "selection-appearance-preview");
+	await selectAppearanceEditor(persistedPage, "inline");
 	await takeScreenshot(
 		persistedPage,
 		artifactsDir,
@@ -1182,7 +1188,8 @@ async function runSelectionPositionSmoke(
 			.locator("#save-state")
 			.filter({ hasText: /No unsaved changes/i })
 			.waitFor();
-		await options.locator('[data-tab="appearance"]').click();
+		await selectSettingsSection(options, "appearance");
+		await selectAppearanceEditor(options, "selection");
 		await page.setViewportSize({ width: 1280, height: 1100 });
 		await page.goto(`${serverOrigin}${FIXTURE_PATH}`);
 		// Avoid the mobile fallback so both positions are observable in the frame.
@@ -1200,7 +1207,9 @@ async function runSelectionPositionSmoke(
 			: ["mist-blue"];
 		for (const style of styles) {
 			for (const position of ["bottom-right", "near-selection"]) {
-				await options.locator("#selection-panel-style").selectOption(style);
+				await options
+					.locator(`input[name="selectionPanelStyle"][value="${style}"]`)
+					.check();
 				await options
 					.locator("#selection-panel-position-mode")
 					.selectOption(position);

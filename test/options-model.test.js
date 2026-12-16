@@ -293,6 +293,16 @@ test("editing one invalid field retains errors for untouched fields", () => {
 	);
 });
 
+test("editing a numeric appearance control clears only its own error", () => {
+	const invalid = new Set(["inline-font-size", "selection-width"]);
+	const remaining = clearEditedFieldError(
+		invalid,
+		["translationAppearance", "selection", "widthPx"],
+		"selection-width",
+	);
+	assert.deepEqual([...remaining], ["inline-font-size"]);
+});
+
 test("connection failures preserve provider details with a safe fallback", () => {
 	assert.equal(
 		getConnectionErrorMessage("  Invalid model name.  "),

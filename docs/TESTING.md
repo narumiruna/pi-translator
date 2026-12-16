@@ -26,46 +26,58 @@ Headless runs and headed runs outside WSLg keep their original launch options.
 
 ## Options page
 
-1. Open the extension options page
+1. Open **Extension options → Translation**.
+   - At 390 × 844 px, confirm **Target language** is visible without scrolling.
 2. Select **Custom OpenAI-compatible**, add an API key in the authentication dialog, and save a valid `/v1` base URL, model, target language, system prompt template, and user prompt template
 3. Confirm the secret disappears when the dialog closes, the provider reports that an API key is configured, and no password field remains in the page
 4. Confirm the endpoint permission status reflects the selected model origin; click **Test Connection**, approve only that origin, and confirm the status shows a sample translation
-5. Edit the target language and confirm both prompt preview panes update immediately
+5. Set **Target language** to `Japanese` and confirm that the reading preview changes without sending a request.
+   - On a narrow screen, use **Preview** and **Back to settings** to move between the sample and the controls.
+   - Open **Prompts** and check the new target language in the preview of each template that uses `{{targetLanguage}}`.
 6. Edit the system prompt template and confirm the system preview updates immediately
 7. Edit the user prompt template and confirm the user preview updates immediately
 8. Click **Reset System Template** and confirm the template and preview return to the default value
 9. Click **Reset User Template** and confirm the template and preview return to the default value
-10. Select **Calm Reading**, **Minimal**, and **High Contrast** and confirm every related inline control and the live preview update; confirm the save bar reports unsaved preview changes
-11. Change a **Bilingual Reading** typography, layout, or color field and confirm the reading preset changes to **Custom**
+10. Under **Appearance → Page text**, select **Calm Reading**, **Minimal**, and **High Contrast** and confirm every related inline control and the live preview update; confirm the save bar reports unsaved preview changes
+11. Change a **Page text** typography, layout, or color field and confirm the reading preset changes to **Custom**
 12. Toggle the Light/Dark preview and confirm each mode uses its independent saved colors
-13. Set text and background to the same color and confirm a WCAG warning appears without blocking Save
+13. Enable **Show background**, set text and background to the same color and confirm a WCAG warning appears without blocking Save
 14. Disable the translation background and confirm the contrast status says host-page contrast cannot be verified
-15. Under **Selection Panel**, use the keyboard to switch **Panel Style** from **Mist Blue** to **Jade Note** to **Warm Paper** and back.
+15. Under **Selection panel**, use the keyboard to switch **Panel style** from **Mist Blue** to **Jade Note** to **Warm Paper** and back.
     - Confirm the preview immediately shows the translation icon, green line, or bookmark without a heading or language label.
     - Switch the Light/Dark preview and check both palettes.
     - Change the width, font size, line height, opacity, radius, and one color, then switch styles.
     - Confirm the edited values persist, untouched colors follow the new style, and the reading preset does not change.
     - Before saving, translate a new selection and confirm it still uses the saved style.
-16. Click **Reset Appearance** and confirm the preview returns to Calm Reading and Mist Blue without changing the panel position, API settings, prompts, target language, or disabled domains.
+16. Click **Reset appearance** and confirm the preview returns to Calm Reading and Mist Blue without changing the panel position, API settings, prompts, target language, or disabled domains.
 17. Save custom appearance settings, confirm the save bar reports no unsaved changes, reload options, and confirm every inline and selection value persists
-18. Change **Panel Position** to **Near selected text**, save, reload, and confirm the selection is preserved
-19. Change **Panel Position** to **Bottom-right corner**, save, reload, and confirm the selection is preserved
-20. Select each **YouTube Subtitles → Display Mode** radio option with the keyboard and confirm its full label and description are announced by a screen reader
+18. Change **Panel position** to **Near selected text**, save, reload, and confirm the selection is preserved
+19. Change **Panel position** to **Bottom-right corner**, save, reload, and confirm the selection is preserved
+20. Select each **YouTube subtitles → Display Mode** radio option with the keyboard and confirm a screen reader announces its label and description.
+    - Confirm the subtitle preview shows the original text only in **Original and translation** mode.
 21. Save each YouTube subtitle display mode, reload Settings, and confirm the selected mode persists; confirm a profile without the setting opens as **Translation only**
 22. Save disabled domains using mixed case and comma or newline separators, reload the page, and confirm they are normalized to lowercase hostnames with one hostname per line
 23. Upgrade a profile containing only legacy underline settings and confirm it opens as Calm Reading without validation errors
-24. Use Left/Right Arrow on the Setup, Appearance, Prompts, and Advanced tabs and confirm focus, selected state, and the visible panel move together without losing drafts
+24. Use Up and Down Arrow to switch between Translation, Appearance, YouTube subtitles, Prompts, and Advanced.
+    - Confirm that focus, the selected tab, and the visible section change together without losing edits.
+    - Repeat with the section menu on a narrow screen.
+    - Edit two sections, choose **Discard → Keep editing**, and check that both edits remain.
+    - Choose **Discard → Discard changes** and confirm that both sections revert without changing credentials or permissions.
 25. Use only the keyboard to edit each control, open and close every Appearance disclosure, reset prompts and appearance, run Test Connection, recover from an error, and save without a focus trap
-26. Check Setup, Appearance, Prompts, and Advanced with a screen reader and confirm tabs, labels, descriptions, radio groups, selected states, validation errors, permission status, and connection status are announced with their controls
+26. Check all five sections with a screen reader and confirm tabs, labels, descriptions, radio groups, selected states, validation errors, permission status, and connection status are announced with their controls
 27. Review the options page in light and dark modes at 320 px, 390 px, 720 px, desktop width, 200% zoom, reduced motion, and forced colors; confirm there is no horizontal overflow or obscured save action
 28. Enter a valid URL that omits `/v1`, submit, and confirm Base URL is marked invalid, references the visible error, and clears its invalid state after correction
 29. Trigger Test Connection twice rapidly and confirm only one request runs while the button remains disabled until the operation settles
 30. Simulate a connection failure, confirm the same status area provides actionable recovery, retry, and confirm success without reloading the page
 31. Inspect the packaged options page network and console output and confirm it loads no remote UI resource, emits no page error, and never exposes an API key or token
 32. Search providers by name and ID, search a large model catalog by name and ID, choose results with mouse and keyboard, and confirm Escape restores the current selection; close an API-key prompt with Cancel and confirm no credential is replaced
-33. Clear **Model**, switch to Prompts, and save; confirm Setup opens, Model receives focus, and the error is announced. Repeat under **Custom OpenAI-compatible** with a URL that omits `/v1` and with a User Prompt that omits `{{sourcePayload}}`
-34. Set an out-of-range Appearance number, close its disclosure, switch tabs, and save; confirm Appearance opens, the disclosure expands, and the invalid control receives focus without losing other drafts
-35. Scroll to the top, middle, and bottom of each tab in light and dark modes; confirm both save-bar actions remain inside the viewport and clickable. With reduced motion, confirm both preview fades and disclosure animations are disabled
+33. Clear **Model**, switch to Prompts, and save; confirm Translation opens, Model receives focus, and the error is announced.
+    - Repeat under **Custom OpenAI-compatible** with a URL that omits `/v1` and with a User Prompt that omits `{{sourcePayload}}`
+34. Set an out-of-range Appearance number, close its disclosure, switch editors, open Prompts, and save.
+    - Confirm that Appearance shows the correct editor, expands the disclosure, and focuses the invalid control without losing other edits.
+35. With unsaved changes, scroll to the top, middle, and bottom of each section in light and dark modes.
+    - Confirm **Discard** and **Save changes** stay visible and clickable.
+    - With reduced motion, confirm that the preview and disclosures do not animate.
 36. Select a reasoning model and confirm **Thinking Level** lists only its supported levels plus **Default**; select a non-default level with the keyboard, save, reload, and confirm it persists
 37. Switch to a model that does not support the saved level and confirm it is marked unavailable, the description explains the fallback, and switching back preserves the preference; choose **Default** to restore existing behavior
 38. Under **Custom OpenAI-compatible**, confirm levels stop at **High**; with a compatible mock endpoint, test **Default**, **Off**, and **High** and confirm requests omit reasoning, send `none`, and send `high`, respectively
@@ -381,9 +393,9 @@ These checks are separate from automated-plan completion:
 1. Select a sentence on any supported page
 2. Right-click the selected text
 3. Choose **Translate selected text**
-4. With **Panel Position** set to **Near selected text**, confirm a floating selection translation panel appears near the selected text and stays within the viewport
+4. With **Panel position** set to **Near selected text**, confirm a floating selection translation panel appears near the selected text and stays within the viewport
 5. Confirm the panel first shows **Translating…** with three shimmer lines and then replaces them with the translation.
-6. Save each **Panel Style** in turn and translate a short English sentence and a Traditional Chinese sentence in both color schemes.
+6. Save each **Panel style** in turn and translate a short English sentence and a Traditional Chinese sentence in both color schemes.
    - Compare the decoration, font, radius, and colors with the preview.
    - Check that the first line starts beside the decoration, with no title, language label, or empty header.
    - Confirm the close button is visible and does not cover text.
@@ -396,7 +408,7 @@ These checks are separate from automated-plan completion:
 12. Dismiss a panel while it is still translating and confirm the completed result does not reopen it
 13. Run selection translation again and confirm the panel can be reopened normally
 14. Confirm the action badge shows `TR` after a successful selection translation
-15. Switch **Panel Position** to **Bottom-right corner** and confirm the panel opens near the bottom-right instead
+15. Switch **Panel position** to **Bottom-right corner** and confirm the panel opens near the bottom-right instead
 16. Select text inside the iframe on `test/fixture-page.html` and confirm the panel appears inside that iframe, not in the top page, with the same panel-specific appearance
 17. Enable reduced motion and confirm panel entrance and shimmer animations are disabled
 
@@ -457,7 +469,7 @@ These checks are separate from automated-plan completion:
    - Confirm ready notes and loading placeholders are removed, the tab stays on the same document, and scrolling does not start new requests.
 5. Verify that two physical toolbar clicks start translation again with the toolbar toggle off.
 6. Open **Settings → Advanced**.
-   - Turn off **Show “Restore original page” in the context menu**, turn on **Toggle translation with the toolbar button**, and choose **Save Settings**.
+   - Turn off **Show “Restore original page” in the context menu**, turn on **Toggle translation with the toolbar button**, and choose **Save changes**.
    - Without reloading the extension, confirm the restore item is hidden and **Translate entire page** is still available.
 7. Translate from the context menu, then physically click the extension icon twice.
    - The first click restores the current page; the second translates it again.

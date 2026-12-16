@@ -3,91 +3,159 @@ import {
 	CodeIcon,
 	DotFilledIcon,
 	GlobeIcon,
-	LightningBoltIcon,
+	LayersIcon,
 	MixerHorizontalIcon,
 	ReloadIcon,
-	RocketIcon,
 	TokensIcon,
+	VideoIcon,
 } from "@radix-ui/react-icons";
 import { Heading, Spinner, Text } from "@radix-ui/themes";
 import { Tabs } from "radix-ui";
+import { Fragment, useRef } from "react";
 
 import { Button, StatusBanner } from "./components.jsx";
 
 const SECTIONS = [
-	{ value: "setup", label: "Setup", icon: RocketIcon },
+	{
+		value: "setup",
+		label: "Translation",
+		icon: GlobeIcon,
+		group: "Preferences",
+	},
 	{ value: "appearance", label: "Appearance", icon: TokensIcon },
-	{ value: "prompts", label: "Prompts", icon: CodeIcon },
+	{ value: "subtitles", label: "YouTube subtitles", icon: VideoIcon },
+	{
+		value: "prompts",
+		label: "Prompts",
+		icon: CodeIcon,
+		group: "More settings",
+	},
 	{ value: "advanced", label: "Advanced", icon: MixerHorizontalIcon },
 ];
 
-function OptionsHeader() {
+function SettingsNavigation({ activeTab, onNavigate }) {
+	return (
+		<div className="settings-rail">
+			<div className="brand">
+				<img
+					src={chrome.runtime.getURL("icons/icon-48.png")}
+					width="34"
+					height="34"
+					alt=""
+				/>
+				<p>Pi Translator</p>
+			</div>
+			<Tabs.List aria-label="Settings sections" className="tab-list">
+				{SECTIONS.map(({ value, label, icon: Icon, group }) => (
+					<Fragment key={value}>
+						{group && (
+							<span className="section-group" aria-hidden="true">
+								{group}
+							</span>
+						)}
+						<Tabs.Trigger
+							className="tab-trigger"
+							data-tab={value}
+							value={value}
+						>
+							<Icon aria-hidden="true" />
+							{label}
+						</Tabs.Trigger>
+					</Fragment>
+				))}
+			</Tabs.List>
+			<select
+				aria-label="Settings section"
+				className="native-select"
+				id="settings-section"
+				onChange={(event) => onNavigate(event.target.value)}
+				value={activeTab}
+			>
+				{SECTIONS.map(({ value, label }) => (
+					<option key={value} value={value}>
+						{label}
+					</option>
+				))}
+			</select>
+			<div className="rail-version">
+				<LayersIcon aria-hidden="true" /> Pi Translator · v
+				{chrome.runtime.getManifest().version}
+			</div>
+		</div>
+	);
+}
+
+function DiscardButton({ disabled, onDiscard }) {
+	const dialog = useRef(null);
 	return (
 		<>
-			<div className="brand-bar">
-				<div className="brand">
-					<span className="brand-mark">
-						<GlobeIcon aria-hidden="true" />
-					</span>
-					<div>
-						<Text as="p" size="3" weight="bold">
-							Pi Translator
-						</Text>
-						<Text as="p" color="gray" size="1">
-							Read beyond language.
-						</Text>
-					</div>
-				</div>
-				<Text as="span" className="compatibility-badge" size="1">
-					<LightningBoltIcon aria-hidden="true" /> OpenAI-compatible
-				</Text>
-			</div>
-			<header className="hero">
-				<Text as="p" className="eyebrow" size="1" weight="bold">
-					Make it yours
-				</Text>
-				<Heading as="h1" size="8">
-					Settings
+			<Button
+				color="gray"
+				disabled={disabled}
+				id="discard-button"
+				onClick={() => dialog.current.showModal()}
+				type="button"
+				variant="ghost"
+			>
+				Discard
+			</Button>
+			<dialog
+				aria-labelledby="discard-title"
+				aria-describedby="discard-description"
+				className="discard-dialog"
+				ref={dialog}
+			>
+				<Heading as="h2" id="discard-title" size="4">
+					Discard unsaved changes?
 				</Heading>
-				<Text as="p" className="subtitle" color="gray" size="3">
-					Connect your model. Shape your reading experience.
-				</Text>
-			</header>
+				<p id="discard-description">
+					Restore saved settings in all sections. Credentials and permissions
+					will not change.
+				</p>
+				<div className="auth-dialog-actions">
+					<Button
+						color="gray"
+						onClick={() => dialog.current.close()}
+						type="button"
+						variant="surface"
+					>
+						Keep editing
+					</Button>
+					<Button
+						color="red"
+						highContrast
+						onClick={() => {
+							dialog.current.close();
+							onDiscard();
+							document.getElementById("save-button").focus();
+						}}
+						type="button"
+					>
+						Discard changes
+					</Button>
+				</div>
+			</dialog>
 		</>
 	);
 }
 
-function SettingsNavigation() {
-	return (
-		<Tabs.List aria-label="Settings sections" className="tab-list">
-			{SECTIONS.map(({ value, label, icon: Icon }) => (
-				<Tabs.Trigger
-					className="tab-trigger"
-					data-tab={value}
-					key={value}
-					value={value}
-				>
-					<Icon aria-hidden="true" />
-					{label}
-				</Tabs.Trigger>
-			))}
-		</Tabs.List>
-	);
-}
-
 function SaveBar({
+	activeTab,
 	banner,
 	dirty,
 	loaded,
 	loadError,
-	onTest,
+	onDiscard,
 	saving,
 	testing,
 }) {
 	return (
-		<div className="save-bar" data-dirty={dirty}>
-			<div className="save-bar-main">
-				<div className="save-summary">
+		<header className="page-header">
+			<Heading as="h1" id="settings-heading" tabIndex={-1} size="7">
+				{SECTIONS.find(({ value }) => value === activeTab).label}
+			</Heading>
+			<div className="save-bar">
+				<div className="save-bar-main">
 					<Text
 						as="span"
 						aria-live="polite"
@@ -95,7 +163,6 @@ function SaveBar({
 						color={dirty ? "amber" : "gray"}
 						id="save-state"
 						size="2"
-						weight="medium"
 					>
 						{!loaded ? (
 							loadError ? (
@@ -113,57 +180,45 @@ function SaveBar({
 							</>
 						) : (
 							<>
-								<CheckIcon aria-hidden="true" /> No unsaved changes.
+								<CheckIcon aria-hidden="true" /> No unsaved changes
 							</>
 						)}
 					</Text>
-					{loaded ? (
-						<Text as="p" className="save-hint" color="gray" size="1">
-							{dirty ? "Save to apply your changes." : "Ready when you are."}
-						</Text>
-					) : null}
-				</div>
-				<div className="save-bar-actions">
-					<Button
-						disabled={!loaded || saving || testing}
-						highContrast
-						id="test-button"
-						onClick={onTest}
-						size="3"
-						type="button"
-						variant="surface"
-					>
-						{testing ? (
-							<Spinner size="1" />
+					<div className="save-bar-actions">
+						{loadError ? (
+							<Button
+								highContrast
+								onClick={() => globalThis.location.reload()}
+								type="button"
+							>
+								Retry loading
+							</Button>
 						) : (
-							<LightningBoltIcon aria-hidden="true" />
+							<>
+								{dirty && (
+									<DiscardButton
+										disabled={saving || testing}
+										onDiscard={onDiscard}
+									/>
+								)}
+								<Button
+									disabled={!loaded || saving || testing}
+									id="save-button"
+									size="3"
+									type="submit"
+									color={dirty ? undefined : "gray"}
+									variant={dirty ? "solid" : "surface"}
+								>
+									{saving && <Spinner size="1" />}Save changes
+								</Button>
+							</>
 						)}
-						{testing ? "Testing…" : "Test Connection"}
-					</Button>
-					<Button
-						disabled={!loaded || saving || testing}
-						highContrast
-						id="save-button"
-						size="3"
-						type="submit"
-					>
-						{saving ? <Spinner size="1" /> : <CheckIcon aria-hidden="true" />}
-						{saving ? "Saving…" : "Save Settings"}
-					</Button>
-					{loadError ? (
-						<Button
-							onClick={() => globalThis.location.reload()}
-							type="button"
-							variant="soft"
-						>
-							<ReloadIcon aria-hidden="true" /> Retry loading
-						</Button>
-					) : null}
+					</div>
 				</div>
+				<StatusBanner banner={banner} />
 			</div>
-			<StatusBanner banner={banner} />
-		</div>
+		</header>
 	);
 }
 
-export { OptionsHeader, SaveBar, SettingsNavigation };
+export { SaveBar, SettingsNavigation };

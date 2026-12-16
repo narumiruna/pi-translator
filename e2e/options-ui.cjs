@@ -11,11 +11,172 @@ const {
 	getOptionsUrl,
 	launchExtensionContext,
 	saveOptions,
+	selectAppearanceEditor,
+	selectSettingsSection,
 	takeScreenshot,
 	waitFor,
 } = require("./lib/extension-test-helpers.cjs");
 
+const CHECKED_PRESET = 'input[name="translationAppearancePreset"]:checked';
+const CHECKED_PANEL_STYLE = 'input[name="selectionPanelStyle"]:checked';
+const SECTIONS = {
+	setup: "Translation",
+	appearance: "Appearance",
+	subtitles: "YouTube subtitles",
+	prompts: "Prompts",
+	advanced: "Advanced",
+};
+
+async function expectActiveSection(page, section) {
+	const narrow = page.viewportSize().width <= 900;
+	const picker = page.locator("#settings-section");
+	const tabs = page.getByRole("tablist", { name: "Settings sections" });
+	assert.equal(await picker.isVisible(), narrow);
+	assert.equal(await tabs.isVisible(), !narrow);
+	if (narrow) {
+		assert.equal(await picker.inputValue(), section);
+	} else {
+		assert.equal(
+			await tabs.getByRole("tab", { selected: true }).getAttribute("data-tab"),
+			section,
+		);
+	}
+	assert.equal(
+		await page.locator("[data-panel]:visible").getAttribute("data-panel"),
+		section,
+	);
+	assert.equal(
+		await page.locator("#test-button").isVisible(),
+		section === "setup",
+	);
+}
+
+async function expectNarrowNavigationAndDiscard(page) {
+	const target = page.locator("#target-language");
+	const savedLanguage = await target.inputValue();
+	const saved = await page.evaluate(() => chrome.storage.sync.get("settings"));
+	const save = page.locator("#save-button");
+	const discard = page.locator("#discard-button");
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expectActiveSection(page, "setup");
+	assert.deepEqual(
+		await page
+			.locator("select#settings-section")
+			.evaluate((picker) =>
+				Array.from(picker.options, (option) => [option.value, option.label]),
+			),
+		Object.entries(SECTIONS),
+	);
+	assert.ok(
+		await target.evaluate((field) => {
+			const rect = field.getBoundingClientRect();
+			return rect.top >= 0 && rect.bottom <= innerHeight / 2;
+		}),
+		"Target language must be in the first half of the mobile viewport.",
+	);
+	assert.equal(await save.isEnabled(), true);
+	assert.equal(await save.textContent(), "Save changes");
+	assert.equal(await discard.isVisible(), false);
+	await expectSaveActionsInViewport(page);
+	await expectNoSeriousAccessibilityFindings(page);
+
+	await selectSettingsSection(page, "appearance");
+	await expectActiveSection(page, "appearance");
+	await selectAppearanceEditor(page, "selection");
+	await selectSettingsSection(page, "setup");
+	const provider = page.locator("#provider");
+	await provider.click();
+	await provider.fill("openai");
+	await page.getByRole("option", { name: /^OpenAI \(/u }).click();
+	await page
+		.locator("#auth-status")
+		.filter({ hasText: /OpenAI is not configured/u })
+		.waitFor();
+	await target.fill("Français (Canada)");
+	assert.equal(
+		await page.locator("#translation-preview [lang]").getAttribute("lang"),
+		"en",
+	);
+	assert.equal(await target.inputValue(), "Français (Canada)");
+	await target.fill("Japanese");
+	await page.getByRole("button", { name: "Preview", exact: true }).click();
+	const sample = await page
+		.locator('#translation-preview [lang="ja"]')
+		.textContent();
+	assert.ok(sample.trim());
+	await page.getByRole("button", { name: "Back to settings" }).click();
+	assert.equal(await page.locator(".preview-link:focus").count(), 1);
+	await page.getByRole("button", { name: "Preview", exact: true }).click();
+	await page.locator("#edit-appearance").click();
+	await expectActiveSection(page, "appearance");
+	assert.equal(await page.locator("#inline-font-size").isVisible(), true);
+	assert.equal(await page.locator("#selection-font-size").isVisible(), false);
+	assert.equal(
+		await page.locator("#reading-preview-translation [lang]").textContent(),
+		sample,
+	);
+	await expectStyleRadios(page, "translationAppearancePreset", [
+		["calm-reading", "Calm Reading"],
+		["minimal", "Minimal"],
+		["high-contrast", "High Contrast"],
+	]);
+	await page.getByRole("radio", { name: "Calm Reading" }).press("ArrowDown");
+	assert.equal(
+		await page.getByRole("radio", { name: "Minimal" }).isChecked(),
+		true,
+	);
+	assert.equal(await page.locator("#inline-show-label").isChecked(), false);
+
+	await selectSettingsSection(page, "prompts");
+	assert.match(
+		await page.locator("#user-prompt-preview").inputValue(),
+		/Japanese/u,
+	);
+	await expectSaveActionsInViewport(page);
+	await discard.click();
+	const dialog = page.getByRole("dialog", { name: "Discard unsaved changes?" });
+	await expectNoSeriousAccessibilityFindings(page);
+	await page.keyboard.press("Escape");
+	await page.locator("#discard-button:focus").waitFor();
+	await discard.click();
+	await dialog.getByRole("button", { name: "Keep editing" }).click();
+	await dialog.waitFor({ state: "hidden" });
+	assert.equal(await target.inputValue(), "Japanese");
+	assert.equal(await page.locator(CHECKED_PRESET).inputValue(), "minimal");
+	await discard.click();
+	await dialog.getByRole("button", { name: "Discard changes" }).click();
+	await dialog.waitFor({ state: "hidden" });
+	assert.equal(await discard.isVisible(), false);
+	assert.equal(await save.isEnabled(), true);
+	assert.match(
+		await page.locator("#save-state").textContent(),
+		/No unsaved changes/u,
+	);
+	assert.equal(await target.inputValue(), savedLanguage);
+	assert.equal(await page.locator(CHECKED_PRESET).inputValue(), "calm-reading");
+	assert.deepEqual(
+		await page.evaluate(() => chrome.storage.sync.get("settings")),
+		saved,
+	);
+	await selectSettingsSection(page, "setup");
+	assert.equal(
+		await page.locator("#provider-value").inputValue(),
+		"openai-compatible",
+	);
+	await page
+		.locator("#auth-status")
+		.filter({ hasText: /configured with an API key/u })
+		.waitFor();
+	await page
+		.locator("#permission-status")
+		.filter({ hasText: /Granted for/u })
+		.waitFor();
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await expectActiveSection(page, "setup");
+}
+
 async function expectNoSeriousAccessibilityFindings(page) {
+	await waitForOptionsPaint(page);
 	const results = await new AxeBuilder({ page }).analyze();
 	const findings = results.violations.filter((violation) =>
 		["serious", "critical"].includes(violation.impact),
@@ -75,44 +236,55 @@ async function expectAppearanceLimits(page) {
 		}
 	}
 	assert.equal(
-		await page.locator('.appearance-section input[type="number"]').count(),
+		await page
+			.locator('[data-panel="appearance"] input[type="number"]')
+			.count(),
 		controlCount,
 	);
 }
 
+async function expectStyleRadios(page, name, styles) {
+	assert.deepEqual(
+		await page
+			.locator(`input[type="radio"][name="${name}"]`)
+			.evaluateAll((inputs) => inputs.map((input) => input.value)),
+		styles.map(([value]) => value),
+	);
+	for (const [value, label] of styles) {
+		const radio = page.getByRole("radio", { name: label });
+		assert.equal(await radio.inputValue(), value);
+		assert.equal(await radio.isChecked(), value === styles[0][0]);
+	}
+}
+
 async function expectSelectionStyleKeyboard(page) {
-	const select = page.getByRole("combobox", { name: "Panel Style" });
-	assert.equal(await select.getAttribute("id"), "selection-panel-style");
-	assert.equal(await select.inputValue(), "mist-blue");
+	await selectAppearanceEditor(page, "selection");
+	assert.equal(await page.locator("#inline-font-size").isVisible(), false);
 	assert.equal(
-		await page.getByRole("heading", { name: "Selection Panel" }).isVisible(),
+		await page.getByRole("heading", { name: "Panel style" }).isVisible(),
 		true,
 	);
-	assert.deepEqual(
-		await select.evaluate((element) =>
-			Array.from(element.options, (option) => [option.value, option.label]),
-		),
-		[
-			["mist-blue", "Mist Blue"],
-			["jade-note", "Jade Note"],
-			["warm-paper", "Warm Paper"],
-		],
-	);
-	await select.focus();
+	await expectStyleRadios(page, "selectionPanelStyle", [
+		["mist-blue", "Mist Blue"],
+		["jade-note", "Jade Note"],
+		["warm-paper", "Warm Paper"],
+	]);
+	await page.getByRole("radio", { name: "Mist Blue" }).focus();
 	await page.keyboard.press("Tab");
 	await page.keyboard.press("Shift+Tab");
 	for (const [key, style] of [
 		["ArrowDown", "jade-note"],
 		["ArrowDown", "warm-paper"],
-		["Home", "mist-blue"],
-		["End", "warm-paper"],
+		["ArrowDown", "mist-blue"],
+		["ArrowUp", "warm-paper"],
 	]) {
 		await page.keyboard.press(key);
+		const checked = page.locator(CHECKED_PANEL_STYLE);
 		assert.equal(
-			await select.evaluate((element) => element === document.activeElement),
+			await checked.evaluate((element) => element === document.activeElement),
 			true,
 		);
-		assert.equal(await select.inputValue(), style);
+		assert.equal(await checked.inputValue(), style);
 		assert.equal(
 			await page
 				.locator("#selection-appearance-preview")
@@ -120,10 +292,24 @@ async function expectSelectionStyleKeyboard(page) {
 			style,
 		);
 	}
-	assert.equal(
-		await page.locator("#translation-appearance-preset").inputValue(),
-		"calm-reading",
-	);
+	assert.equal(await page.locator(CHECKED_PRESET).inputValue(), "calm-reading");
+}
+
+async function expectSubtitlePreview(page, bilingual) {
+	const preview = page.locator("[data-subtitle-preview]");
+	const original = preview.locator("[data-original]");
+	const translation = preview.locator("[lang]");
+	assert.equal(await preview.isVisible(), true);
+	assert.equal(await translation.isVisible(), true);
+	assert.ok((await translation.textContent()).trim());
+	assert.equal(await original.count(), bilingual ? 1 : 0);
+	if (bilingual) {
+		assert.equal(await original.isVisible(), true);
+		assert.ok((await original.textContent()).trim());
+		assert.ok(
+			(await original.boundingBox()).y < (await translation.boundingBox()).y,
+		);
+	}
 }
 
 async function expectSelectionPreview(page, styleId, theme, width) {
@@ -139,7 +325,7 @@ async function expectSelectionPreview(page, styleId, theme, width) {
 				'span[data-translate-decoration][aria-hidden="true"]',
 			);
 			const card = element.getBoundingClientRect();
-			const stage = element.parentElement;
+			const stage = element.closest(".selection-preview-stage");
 			const parent = stage.getBoundingClientRect();
 			const stageStyle = getComputedStyle(stage);
 			const available =
@@ -173,6 +359,7 @@ async function expectSelectionPreview(page, styleId, theme, width) {
 			copy.querySelector("p").remove();
 			return {
 				styleId: element.dataset.translateStyle,
+				width: parseFloat(panelStyle.width),
 				text: body.textContent.trim(),
 				extraText: copy.textContent.trim(),
 				accent: getComputedStyle(decoration).backgroundColor,
@@ -228,6 +415,13 @@ async function expectSelectionPreview(page, styleId, theme, width) {
 	if (styleId === "mist-blue") assert.match(actual.image, /gradient\(/u);
 	if (styleId === "jade-note") assert.equal(actual.markWidth, "3px");
 	assert.ok(actual.fits, `Clipped preview or incorrect width: ${label}`);
+	if ([900, 1600].includes(page.viewportSize().width)) {
+		assert.equal(
+			actual.width,
+			width,
+			`Expected full configured width: ${label}`,
+		);
+	}
 	assert.ok(
 		!actual.overlap,
 		`Overlapping text, decoration or close control: ${label}`,
@@ -235,13 +429,16 @@ async function expectSelectionPreview(page, styleId, theme, width) {
 }
 
 async function expectSelectionPreviewLayouts(page) {
-	const style = page.locator("#selection-panel-style");
+	await selectAppearanceEditor(page, "selection");
+	const style = (id) =>
+		page.locator(`input[name="selectionPanelStyle"][value="${id}"]`);
 	const width = page.locator("#selection-width");
 	assert.equal(await width.inputValue(), "280");
-	// At 960px the single-column stage has room for the full 480px preview.
-	await page.setViewportSize({ width: 960, height: 900 });
+	// The single-column preview and the wide desktop preview both fit 480px.
+	await page.setViewportSize({ width: 900, height: 900 });
+	await expectActiveSection(page, "appearance");
 	for (const styleId of ["mist-blue", "jade-note", "warm-paper"]) {
-		await style.selectOption(styleId);
+		await style(styleId).check();
 		for (const theme of ["dark", "light"]) {
 			await page.locator(`[data-appearance-theme="${theme}"]`).click();
 			for (const size of [240, 280, 480]) {
@@ -250,7 +447,7 @@ async function expectSelectionPreviewLayouts(page) {
 			}
 		}
 	}
-	for (const viewport of [320, 1280]) {
+	for (const viewport of [1600, 320, 1280]) {
 		await page.setViewportSize({ width: viewport, height: 900 });
 		if (viewport === 1280) {
 			await page.evaluate(() => {
@@ -258,22 +455,19 @@ async function expectSelectionPreviewLayouts(page) {
 			});
 		}
 		for (const styleId of ["mist-blue", "jade-note", "warm-paper"]) {
-			await style.selectOption(styleId);
+			await style(styleId).check();
 			await expectSelectionPreview(page, styleId, "light", 480);
 		}
 	}
 	await page.evaluate(() => {
 		document.documentElement.style.zoom = "";
 	});
-	assert.equal(
-		await page.locator("#translation-appearance-preset").inputValue(),
-		"calm-reading",
-	);
+	assert.equal(await page.locator(CHECKED_PRESET).inputValue(), "calm-reading");
 }
 
 async function expectSaveActionsInViewport(page) {
 	const actions = await page
-		.locator(".save-bar-actions button")
+		.locator(".save-bar-actions > button")
 		.evaluateAll((buttons) =>
 			buttons.map((button) => {
 				const rect = button.getBoundingClientRect();
@@ -292,6 +486,13 @@ async function expectSaveActionsInViewport(page) {
 				};
 			}),
 		);
+	const dirty =
+		(await page.locator("#save-state").textContent()).trim() ===
+		"Unsaved changes";
+	assert.deepEqual(
+		actions.map(({ id }) => id).sort(),
+		dirty ? ["discard-button", "save-button"] : ["save-button"],
+	);
 	for (const action of actions) {
 		assert.ok(
 			action.inViewport && action.unobscured,
@@ -300,9 +501,9 @@ async function expectSaveActionsInViewport(page) {
 	}
 }
 
-async function expectResponsiveLayout(page, width, height) {
+async function expectResponsiveLayout(page, section, width, height) {
 	await page.setViewportSize({ height, width });
-	await page.waitForTimeout(100);
+	await expectActiveSection(page, section);
 	const bounds = await page.evaluate(() => ({
 		clientWidth: document.documentElement.clientWidth,
 		scrollWidth: document.documentElement.scrollWidth,
@@ -324,42 +525,109 @@ async function expectResponsiveLayout(page, width, height) {
 		await expectSaveActionsInViewport(page);
 	}
 	const previews = await page
-		.locator("#reading-preview:visible, #selection-appearance-preview:visible")
+		.locator(
+			"#translation-preview:visible, #reading-preview:visible, #reading-preview-translation:visible, #selection-appearance-preview:visible, [data-subtitle-preview]:visible",
+		)
 		.evaluateAll((elements) =>
 			elements.map((element) => {
 				const rect = element.getBoundingClientRect();
 				const parent = element.parentElement.getBoundingClientRect();
 				return {
-					id: element.id,
+					id: element.id || "subtitle preview",
 					fits:
-						rect.left >= parent.left &&
-						rect.right <= parent.right &&
+						rect.width > 0 &&
+						rect.left >= Math.max(0, parent.left) &&
+						rect.right <= Math.min(innerWidth, parent.right) &&
 						element.scrollWidth <= element.clientWidth,
 				};
 			}),
 		);
+	if (section === "appearance") assert.equal(previews.length, 2);
+	if (section === "setup" || section === "subtitles")
+		assert.equal(previews.length, 1);
 	for (const preview of previews) {
 		assert.ok(preview.fits, `Preview is clipped at ${width}px: ${preview.id}`);
 	}
 }
 
-async function expectFocusedField(page, tab, id) {
-	await waitFor(
-		async () =>
-			(await tab.getAttribute("aria-selected")) === "true" &&
-			(await page
-				.locator(`#${id}`)
-				.evaluate((element) => document.activeElement === element)),
-		{
-			timeoutMessage: `Validation did not reveal and focus ${id}.`,
-		},
+async function expectFocusedField(page, section, id) {
+	const field = page.locator(`#${id}:focus`);
+	await field.waitFor({ state: "visible" });
+	assert.ok(
+		await field.evaluate((input) => {
+			const rect = input.getBoundingClientRect();
+			return input.contains(
+				document.elementFromPoint(
+					rect.x + rect.width / 2,
+					rect.y + rect.height / 2,
+				),
+			);
+		}),
+		`Focused field ${id} is obscured`,
 	);
-	assert.equal(await page.locator(`#${id}`).isVisible(), true);
+	await expectActiveSection(page, section);
+}
+
+async function expectAppearanceValidation(page) {
+	await selectAppearanceEditor(page, "inline");
+	const size = page.locator("#inline-font-size");
+	await size.fill("99");
+	await selectAppearanceEditor(page, "selection");
+	await selectSettingsSection(page, "setup");
+	await page.locator("#save-button").click();
+	await expectFocusedField(page, "appearance", "inline-font-size");
+	await size.fill("16");
+
+	for (const [editor, disclosure, id, valid] of [
+		["inline", "Layout", "inline-max-width", "640"],
+		["selection", "Panel details", "selection-line-height", "1.6"],
+	]) {
+		if (editor === "selection") {
+			await page.setViewportSize({ width: 390, height: 844 });
+			await selectAppearanceEditor(page, "selection");
+		}
+		const trigger = page.getByRole("button", { name: disclosure, exact: true });
+		const field = page.locator(`#${id}`);
+		await trigger.click();
+		await field.fill("9999");
+		await trigger.click();
+		await field.waitFor({ state: "hidden" });
+		await selectAppearanceEditor(
+			page,
+			editor === "inline" ? "selection" : "inline",
+		);
+		await selectSettingsSection(page, "prompts");
+		await page.locator("#save-button").click();
+		await expectFocusedField(page, "appearance", id);
+		assert.equal(await trigger.getAttribute("aria-expanded"), "true");
+		assert.equal(await size.inputValue(), "16");
+		assert.equal(await field.getAttribute("aria-invalid"), "true");
+		await field.fill(valid);
+		assert.equal(await field.getAttribute("aria-invalid"), null);
+		assert.equal(await page.locator("#form-status").isVisible(), false);
+		await trigger.click();
+	}
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await selectAppearanceEditor(page, "inline");
+}
+
+async function waitForOptionsPaint(page) {
+	await page.evaluate(async () => {
+		await document.fonts.ready;
+		await Promise.allSettled(
+			document
+				.getAnimations()
+				.filter((animation) =>
+					Number.isFinite(animation.effect.getComputedTiming().endTime),
+				)
+				.map((animation) => animation.finished),
+		);
+	});
 }
 
 async function takeOptionsScreenshot(page, artifactsDir, fileName) {
 	await page.mouse.move(0, 0);
-	await page.waitForTimeout(220);
+	await waitForOptionsPaint(page);
 	await takeScreenshot(page, artifactsDir, fileName, false);
 }
 
@@ -380,14 +648,9 @@ async function waitForTestReady(page) {
 }
 
 async function expectModalKeyboard(page, dialog) {
-	const prompt = dialog.locator("#auth-prompt-value");
-	await prompt.waitFor({ state: "visible" });
-	await page.waitForTimeout(100);
-	assert.equal(
-		await prompt.evaluate((element) => document.activeElement === element),
-		true,
-		"Authentication prompt must receive initial focus.",
-	);
+	await dialog
+		.locator("#auth-prompt-value:focus")
+		.waitFor({ state: "visible" });
 	for (const key of ["Tab", "Shift+Tab"]) {
 		for (let index = 0; index < 6; index += 1) {
 			await page.keyboard.press(key);
@@ -815,6 +1078,13 @@ async function main() {
 		const pageErrors = [];
 		const consoleErrors = [];
 
+		const remoteUiRequests = [];
+		page.on("request", (request) => {
+			const url = new URL(request.url());
+			if (url.protocol === "http:" || url.protocol === "https:") {
+				remoteUiRequests.push(url.origin);
+			}
+		});
 		page.on("pageerror", (error) => pageErrors.push(error.message));
 		page.on("console", (message) => {
 			if (message.type() === "error") {
@@ -848,7 +1118,9 @@ async function main() {
 			/Granted for/u,
 		);
 
+		await expectNarrowNavigationAndDiscard(page);
 		const providerSearch = page.locator("#provider");
+		await providerSearch.click();
 		await providerSearch.fill("OpenRouter");
 		await waitFor(
 			async () =>
@@ -883,6 +1155,7 @@ async function main() {
 			/Unsaved changes/u,
 		);
 
+		await providerSearch.click();
 		await providerSearch.fill("openai");
 		await page.getByRole("option", { name: /^OpenAI \(/u }).click();
 		const chooseThinkingModel = async (id) => {
@@ -926,7 +1199,9 @@ async function main() {
 		);
 		await thinkingLevel.selectOption("default");
 
+		await providerSearch.click();
 		await providerSearch.fill("openrouter");
+		await page.getByRole("option", { name: /^OpenRouter \(/u }).waitFor();
 		await providerSearch.press("Enter");
 		await waitFor(
 			async () =>
@@ -960,7 +1235,11 @@ async function main() {
 		);
 		await methodDialog.getByRole("button", { name: "Cancel" }).click();
 
+		await providerSearch.click();
 		await providerSearch.fill("openai-compatible");
+		await page
+			.getByRole("option", { name: /^Custom OpenAI-compatible/u })
+			.waitFor();
 		await providerSearch.press("Enter");
 		await page.locator("#model").fill(config.model);
 		await waitFor(
@@ -972,13 +1251,28 @@ async function main() {
 		);
 
 		const tabList = page.getByRole("tablist", { name: "Settings sections" });
-		const setupTab = page.getByRole("tab", { name: "Setup" });
+		const setupTab = page.getByRole("tab", { name: "Translation" });
 		const appearanceTab = page.getByRole("tab", { name: "Appearance" });
+		const subtitlesTab = page.getByRole("tab", { name: "YouTube subtitles" });
 		const promptsTab = page.getByRole("tab", { name: "Prompts" });
 		const advancedTab = page.getByRole("tab", { name: "Advanced" });
 
 		assert.equal(await tabList.count(), 1);
-		assert.equal(await page.getByRole("tab").count(), 4);
+		assert.equal(await tabList.getAttribute("aria-orientation"), "vertical");
+		assert.equal(await page.getByRole("tab").count(), 5);
+		assert.equal(await page.locator("[data-panel]").count(), 5);
+		for (const [section, name] of Object.entries(SECTIONS)) {
+			const tab = tabList.getByRole("tab", { name, exact: true });
+			assert.equal(await tab.getAttribute("data-tab"), section);
+		}
+		assert.equal(
+			await page.locator('[data-panel="setup"] #test-button').count(),
+			1,
+		);
+		assert.equal(
+			await page.locator(".save-bar-actions #test-button").count(),
+			0,
+		);
 
 		assert.match(
 			(await page.locator("#auth-status").textContent()) || "",
@@ -1061,7 +1355,7 @@ async function main() {
 		await page.locator("#model").fill("");
 		await promptsTab.click();
 		await page.locator("#save-button").click();
-		await expectFocusedField(page, setupTab, "model");
+		await expectFocusedField(page, "setup", "model");
 		assert.equal(
 			await page.locator("#model").getAttribute("aria-invalid"),
 			"true",
@@ -1072,34 +1366,48 @@ async function main() {
 		const setupAccessibilityTree = await page
 			.locator('[data-panel="setup"]')
 			.ariaSnapshot();
-		assert.match(tabAccessibilityTree, /tab "Setup" \[selected\]/u);
-		assert.match(setupAccessibilityTree, /Original and translation/u);
+		assert.match(tabAccessibilityTree, /tab "Translation" \[selected\]/u);
+		assert.doesNotMatch(setupAccessibilityTree, /Original and translation/u);
 		assert.match(setupAccessibilityTree, /Change authentication/u);
 		assert.match(setupAccessibilityTree, /Connection Test/u);
 		await setupTab.focus();
-		await page.keyboard.press("ArrowRight");
-		await waitFor(
-			async () =>
-				(await appearanceTab.getAttribute("aria-selected")) === "true",
-			{ timeoutMessage: "Arrow-key tab activation did not settle." },
-		);
+		for (const [key, section] of [
+			["ArrowDown", "appearance"],
+			["ArrowUp", "setup"],
+			["ArrowDown", "appearance"],
+		]) {
+			await page.keyboard.press(key);
+			await page
+				.locator(`[data-tab="${section}"][aria-selected="true"]:focus`)
+				.waitFor();
+			await expectActiveSection(page, section);
+		}
 		assert.equal(
 			await page.getByRole("heading", { name: "Appearance" }).isVisible(),
 			true,
 		);
 
-		await setupTab.click();
+		await subtitlesTab.click();
+		await expectActiveSection(page, "subtitles");
+		assert.match(
+			await page.locator('[data-panel="subtitles"]').ariaSnapshot(),
+			/Original and translation/u,
+		);
 		const bilingualRadio = page.getByRole("radio", {
 			name: /Original and translation/u,
 		});
 		const translationOnlyRadio = page.getByRole("radio", {
 			name: /Translation only/u,
 		});
+		assert.equal(await translationOnlyRadio.isChecked(), true);
+		await expectSubtitlePreview(page, false);
 		await bilingualRadio.focus();
 		await page.keyboard.press("Space");
 		assert.equal(await bilingualRadio.isChecked(), true);
+		await expectSubtitlePreview(page, true);
 		await page.keyboard.press("ArrowDown");
 		assert.equal(await translationOnlyRadio.isChecked(), true);
+		await expectSubtitlePreview(page, false);
 
 		await promptsTab.click();
 		const systemPrompt = page.locator("#system-prompt-template");
@@ -1142,11 +1450,33 @@ async function main() {
 
 		await appearanceTab.click();
 		await expectAppearanceLimits(page);
+		assert.equal(
+			await page
+				.getByRole("button", { name: "Page text", pressed: true })
+				.getAttribute("data-edit"),
+			"inline",
+		);
+		assert.equal(await page.locator("#inline-line-height").isVisible(), true);
 		await expectSelectionStyleKeyboard(page);
+		assert.equal(
+			await page
+				.getByRole("button", { name: "Selection panel", pressed: true })
+				.getAttribute("data-edit"),
+			"selection",
+		);
+		const stage = page.locator(".selection-preview-stage");
+		assert.equal(await stage.getAttribute("data-position"), "near-selection");
+		const panel = page.locator("#selection-appearance-preview");
+		const nearSelection = await panel.boundingBox();
 		await page
 			.locator("#selection-panel-position-mode")
 			.selectOption("bottom-right");
-		await page.getByRole("button", { name: "Typography" }).click();
+		assert.equal(await stage.getAttribute("data-position"), "bottom-right");
+		assert.ok((await panel.boundingBox()).x > nearSelection.x);
+		await selectAppearanceEditor(page, "inline");
+		const typography = page.getByRole("button", { name: "Typography" });
+		await typography.click();
+		assert.equal(await page.locator("#inline-font-family").isVisible(), true);
 		assert.equal(await page.locator("#inline-font-size").isVisible(), true);
 		assert.equal(
 			await page
@@ -1159,13 +1489,14 @@ async function main() {
 		await page
 			.locator("#user-prompt-template")
 			.fill("Translate without the required source placeholder.");
-		await setupTab.click();
+		await subtitlesTab.click();
 		await bilingualRadio.check();
+		await setupTab.click();
 		await thinkingLevel.selectOption("high");
 		await page.locator("#custom-base-url").fill("https://example.com/not-v1");
 		await advancedTab.click();
 		await page.locator("#save-button").click();
-		await expectFocusedField(page, setupTab, "custom-base-url");
+		await expectFocusedField(page, "setup", "custom-base-url");
 		await waitFor(
 			async () =>
 				/Base URL must include \/v1/u.test(
@@ -1203,7 +1534,7 @@ async function main() {
 		);
 		await setupTab.click();
 		await page.locator("#save-button").click();
-		await expectFocusedField(page, promptsTab, "user-prompt-template");
+		await expectFocusedField(page, "prompts", "user-prompt-template");
 		await page.locator("#reset-user-prompt-button").click();
 		assert.equal(
 			await page.locator("#user-prompt-template").getAttribute("aria-invalid"),
@@ -1257,11 +1588,13 @@ async function main() {
 					config.baseUrl,
 			{ timeoutMessage: "Saved settings did not reload." },
 		);
-		assert.equal(await bilingualRadio.isChecked(), true);
 		assert.equal(await thinkingLevel.inputValue(), "high");
 		assert.equal(await page.locator('input[type="password"]').count(), 0);
+		await subtitlesTab.click();
+		assert.equal(await bilingualRadio.isChecked(), true);
+		await expectSubtitlePreview(page, true);
 		assert.equal(
-			await page.locator("#selection-panel-style").inputValue(),
+			await page.locator(CHECKED_PANEL_STYLE).inputValue(),
 			"warm-paper",
 		);
 		assert.equal(
@@ -1282,42 +1615,45 @@ async function main() {
 		assert.equal(await toolbarToggle.isChecked(), true);
 
 		await appearanceTab.click();
+		await selectAppearanceEditor(page, "selection");
 		await expectSelectionPreview(page, "warm-paper", "light", 280);
-		const typography = page.getByRole("button", { name: "Typography" });
-		await typography.click();
-		await page.locator("#inline-font-size").fill("99");
-		await typography.click();
-		await setupTab.click();
-		await page.locator("#save-button").click();
-		await expectFocusedField(page, appearanceTab, "inline-font-size");
-		assert.equal(await typography.getAttribute("aria-expanded"), "true");
-		await page.locator("#inline-font-size").fill("16");
+		await expectAppearanceValidation(page);
 		await page.locator("#reset-appearance-button").click();
 		assert.equal(
-			await page.locator("#selection-panel-style").inputValue(),
+			await page.locator(CHECKED_PANEL_STYLE).inputValue(),
 			"mist-blue",
 		);
 		assert.equal(
-			await page.locator("#translation-appearance-preset").inputValue(),
+			await page.locator(CHECKED_PRESET).inputValue(),
 			"calm-reading",
 		);
-		await typography.click();
+		assert.equal(
+			await page.locator("#selection-panel-position-mode").inputValue(),
+			"bottom-right",
+		);
 
 		for (const colorScheme of ["light", "dark"]) {
 			await page.emulateMedia({ colorScheme });
-			for (const tab of [setupTab, appearanceTab, promptsTab, advancedTab]) {
-				await tab.click();
-				await page.waitForTimeout(200);
+			for (const [section, editor] of [
+				["setup"],
+				["appearance", "inline"],
+				["appearance", "selection"],
+				["subtitles"],
+				["prompts"],
+				["advanced"],
+			]) {
+				await selectSettingsSection(page, section);
+				if (editor) await selectAppearanceEditor(page, editor);
 				await expectNoSeriousAccessibilityFindings(page);
-				await expectResponsiveLayout(page, 320, 720);
-				await expectResponsiveLayout(page, 390, 844);
-				await expectResponsiveLayout(page, 720, 900);
-				await expectResponsiveLayout(page, 1280, 900);
+				await expectResponsiveLayout(page, section, 320, 720);
+				await expectResponsiveLayout(page, section, 390, 844);
+				await expectResponsiveLayout(page, section, 720, 900);
+				await expectResponsiveLayout(page, section, 1280, 900);
 				await page.evaluate(() => window.scrollTo(0, 0));
 				await takeOptionsScreenshot(
 					page,
 					config.artifactsDir,
-					`options-${await tab.getAttribute("data-tab")}-${colorScheme}.png`,
+					`options-${editor === "selection" ? editor : section}-${colorScheme}.png`,
 				);
 			}
 		}
@@ -1325,7 +1661,7 @@ async function main() {
 		await page.emulateMedia({ colorScheme: "light" });
 		await page.reload({ waitUntil: "domcontentloaded" });
 		await waitForTestReady(page);
-		await page.setViewportSize({ width: 1280, height: 1200 });
+		await page.setViewportSize({ width: 1280, height: 1080 });
 		await page.evaluate(() => window.scrollTo(0, 0));
 		await takeOptionsScreenshot(
 			page,
@@ -1333,7 +1669,8 @@ async function main() {
 			"radix-options-light.png",
 		);
 		await appearanceTab.click();
-		await page.setViewportSize({ width: 1280, height: 1600 });
+		await selectAppearanceEditor(page, "selection");
+		await page.setViewportSize({ width: 1280, height: 900 });
 		await page.evaluate(() => window.scrollTo(0, 0));
 		await takeOptionsScreenshot(
 			page,
@@ -1341,10 +1678,12 @@ async function main() {
 			"radix-options-appearance.png",
 		);
 
-		await typography.click();
 		await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
 		await expectSelectionPreviewLayouts(page);
-		await expectResponsiveLayout(page, 320, 720);
+		await expectResponsiveLayout(page, "appearance", 320, 720);
+		await selectAppearanceEditor(page, "inline");
+		await typography.click();
+		await page.locator("#inline-font-family").waitFor({ state: "visible" });
 		assert.equal(
 			await page
 				.locator("#reading-preview-translation")
@@ -1390,6 +1729,16 @@ async function main() {
 		});
 
 		await setupTab.click();
+		assert.equal(
+			mockApiServer.getResponseRequestCount(),
+			0,
+			"Local previews must not request translations.",
+		);
+		assert.deepEqual(
+			remoteUiRequests,
+			[],
+			"Settings must not load remote resources.",
+		);
 		mockApiServer.failNextResponses();
 		await page.locator("#test-button").click();
 		await waitForStatus(

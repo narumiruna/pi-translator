@@ -48,7 +48,12 @@ See the [privacy policy](PRIVACY.md) for how Pi Translator processes translation
 
 ## Configuration
 
-All settings are on the options page.
+Open **Extension options → Translation** to set the target language, choose a provider and model, and test the connection.
+Use the sidebar to switch sections, or use the menu at the top on narrow screens.
+
+**Save changes** applies the draft in all sections.
+To restore the last saved settings, choose **Discard → Discard changes**.
+This does not undo changes to credentials or permissions.
 
 The options interface uses locally bundled React and Radix Themes, Colors, Icons, and interaction primitives, with native form controls retained where browser semantics are stronger.
 
@@ -69,9 +74,14 @@ The options interface uses locally bundled React and Radix Themes, Colors, Icons
 | Toggle translation with the toolbar button | Click again to restore the original page, even while translation is in progress (off by default) |
 | Disabled Domains | One domain per line; translation is silently skipped on matching hostnames |
 
-The Appearance tab marks unsaved changes and warns when inline text and background colors fall below WCAG AA contrast.
-**Reset Appearance** restores Calm Reading and Mist Blue in the preview.
-Select **Save Settings** to apply changes to the next translation.
+In **Appearance**, switch between **Page text** and **Selection panel** to edit each style independently.
+Choose **Preview** on a narrow screen to jump to the sample.
+Reading and subtitle previews use local examples, not provider requests.
+If no example matches the target language, the preview uses English without changing your setting.
+
+**Page text** warns if the selected text and background colors fall below WCAG AA contrast.
+**Reset appearance** restores Calm Reading and Mist Blue in the draft.
+Select **Save changes** to apply changes to the next translation.
 Translations already on the page do not change.
 
 Older underline settings are ignored and safely migrate to the Calm Reading appearance. Arbitrary CSS and font names are not accepted.
@@ -81,7 +91,8 @@ The saved inline maximum width still applies.
 
 ![Compact inline translations shown below their source text](docs/images/compact-inline-translation.png)
 
-YouTube subtitles default to **Translation only**, preserving the behavior of existing saved settings. The selected mode applies when subtitle translation next starts or an active session is restored.
+In **YouTube subtitles**, the default display mode is **Translation only**.
+The selected mode applies when subtitle translation next starts or an active session is restored.
 
 Thinking level preferences are preserved when switching models. If a saved level is unsupported, Settings marks it unavailable and requests use model defaults until a supported level is selected. Changing the level separates both page and PDF translation caches.
 
@@ -104,7 +115,7 @@ PDF bytes stay in the browser, while extracted text is sent to the configured tr
 4. Right-click a blank area and choose **Restore original page** to remove the translations and stop page translation without reloading
 
 In **Settings → Advanced**, you can hide the restore command or make the toolbar button alternate between translating and restoring the current page.
-Choose **Save Settings** to apply these independent preferences.
+Choose **Save changes** to apply these independent preferences.
 Restore does not affect selected-text translations, the YouTube subtitle control, or the PDF Reader.
 
 ### Translate a PDF
@@ -150,7 +161,7 @@ Videos without an available YouTube caption track are not transcribed from audio
 4. Read the result, use **Show more** for long translations, or dismiss the panel with its close button or `Escape`
 5. If an initiated request fails, use **Try again** in the panel; dismissing a pending panel keeps its eventual result hidden
 
-In **Appearance → Selection Panel → Panel Style**, choose **Mist Blue** (default), **Jade Note**, or **Warm Paper**.
+In **Appearance → Selection panel → Panel style**, choose **Mist Blue** (default), **Jade Note**, or **Warm Paper**.
 Each style has a light and a dark palette.
 When you switch styles, colors and corner radius follow the new style only if they matched the previous defaults.
 It keeps the panel position, width, font size, line height, opacity, and bilingual reading settings.

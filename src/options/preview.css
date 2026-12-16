@@ -1,0 +1,241 @@
+.live-preview {
+	position: sticky;
+	top: 122px;
+	display: grid;
+	gap: 14px;
+	min-width: 0;
+	align-content: start;
+	color: var(--gray-11);
+	font-size: var(--font-size-2);
+}
+
+.preview-heading,
+.preview-heading h2,
+.preview-footer,
+.preview-footer span {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.preview-heading,
+.preview-footer {
+	justify-content: space-between;
+	flex-wrap: wrap;
+}
+
+.preview-heading h2 {
+	margin: 0;
+	color: var(--gray-12);
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.preview-toolbar {
+	display: flex;
+	gap: 2px;
+	padding: 3px;
+	border: 1px solid var(--gray-5);
+	border-radius: 9px;
+	background: var(--gray-2);
+}
+
+.preview-theme-button {
+	display: grid;
+	place-items: center;
+	min-height: 30px;
+	min-width: 36px;
+	border: 1px solid transparent;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--gray-11);
+}
+
+.preview-theme-button:hover {
+	background: var(--gray-4);
+}
+
+.preview-theme-button[data-state="on"] {
+	background: var(--color-panel-solid);
+	color: var(--accent-11);
+	border-color: var(--gray-6);
+	box-shadow: 0 1px 3px var(--gray-a4);
+}
+
+.reading-preview,
+.subtitle-preview {
+	--paper: #fff;
+	--ink: #19283a;
+	--muted: #27394d;
+	--edge: #dde2ea;
+	border: 1px solid var(--edge);
+	border-radius: 14px;
+	background: var(--paper);
+	color: var(--muted);
+	box-shadow:
+		0 2px 5px #243a5510,
+		0 10px 26px #263c5407;
+}
+
+.reading-preview[data-preview-theme="dark"] {
+	--paper: #1d242e;
+	--ink: #f1f5fb;
+	--muted: #d6e0ef;
+	--edge: #364355;
+}
+
+.lake-art,
+.subtitle-preview {
+	background: #316889 url("./lake.avif") center / cover;
+}
+
+.lake-art {
+	aspect-ratio: 20 / 9;
+	border-radius: 13px 13px 0 0;
+}
+
+[data-preview-theme="dark"] .lake-art {
+	filter: brightness(0.8);
+}
+
+.sample-article {
+	display: grid;
+	gap: 12px;
+	padding: clamp(18px, 2vw, 32px);
+	overflow-wrap: anywhere;
+}
+
+.sample-location {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+
+.sample-article h3,
+.reading-preview-source {
+	margin: 0;
+	font:
+		17px / 1.53 Georgia,
+		"Times New Roman",
+		serif;
+	color: var(--ink);
+}
+
+.sample-article h3 {
+	font-size: clamp(26px, 2.2vw, 34px);
+	line-height: 1.12;
+	letter-spacing: -0.035em;
+}
+
+.reading-preview-source mark {
+	background: #f8d87d;
+	color: #282018;
+}
+
+.reading-preview-label {
+	font: 600 11px / 1.5 var(--default-font-family);
+}
+
+.contrast-status {
+	margin: 0;
+	font-size: 13px;
+}
+
+.contrast-status.is-warning {
+	color: var(--amber-11);
+}
+
+.selection-appearance-preview {
+	position: relative;
+	display: flow-root;
+	min-width: 0;
+}
+
+.selection-preview-stage[data-position="bottom-right"] {
+	margin-top: 40px;
+}
+
+.selection-preview-stage[data-position="bottom-right"]
+	.selection-appearance-preview {
+	margin-inline-start: auto;
+}
+
+.selection-appearance-preview p {
+	margin: 0;
+	font: inherit;
+	text-wrap: pretty;
+}
+
+.subtitle-preview {
+	display: flex;
+	aspect-ratio: 16 / 10;
+	flex-direction: column;
+	justify-content: flex-end;
+	align-items: center;
+	gap: 3px;
+	padding: 16px 10px;
+	color: white;
+	font-size: 16px;
+	text-align: center;
+}
+
+.subtitle-preview span {
+	background: #0c111bea;
+	padding: 3px 7px;
+	border-radius: 4px;
+}
+
+.subtitle-preview [data-original] {
+	font-size: 14px;
+}
+
+@keyframes preview-fade {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.reading-preview-translation.has-fade {
+		animation: preview-fade 180ms ease;
+	}
+}
+
+@media (forced-colors: active) {
+	.preview-theme-button[data-state="on"] {
+		outline: 2px solid Highlight;
+	}
+}
+
+@media (pointer: coarse) {
+	.preview-theme-button {
+		width: 44px;
+		height: 44px;
+	}
+}
+
+@container settings (width > 900px) {
+	.settings-pane:has(.status-banner:not([hidden])) .live-preview {
+		top: 184px;
+	}
+	.settings-split .preview-link,
+	.settings-split .preview-back {
+		display: none;
+	}
+}
+
+@container settings (width <= 900px) {
+	.live-preview {
+		position: static;
+	}
+	.live-preview .preview-back {
+		justify-self: start;
+	}
+}

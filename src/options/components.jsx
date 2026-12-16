@@ -8,7 +8,6 @@ import {
 import {
 	Button,
 	Callout,
-	Card,
 	Heading,
 	IconButton,
 	Text,
@@ -353,6 +352,7 @@ function SearchableSelect({
 						required={required}
 						role="combobox"
 						type="search"
+						title={selectedLabel}
 						value={query}
 					/>
 					<select
@@ -437,17 +437,6 @@ function CheckboxField({ checked, id, label, note, onChange }) {
 	);
 }
 
-function StatusCard({ children, title }) {
-	return (
-		<Card className="status-card" size="2">
-			<Heading as="h3" size="2">
-				{title}
-			</Heading>
-			{children}
-		</Card>
-	);
-}
-
 function StatusBanner({ banner }) {
 	const tone = banner?.tone || "gray";
 	const Icon =
@@ -486,7 +475,6 @@ export {
 	PasswordInput,
 	SearchableSelect,
 	StatusBanner,
-	StatusCard,
 	TextAreaInput,
 	TextInput,
 };

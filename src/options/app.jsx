@@ -17,13 +17,13 @@ import {
 	updateDraftField,
 } from "./model.js";
 import { createOptionsApi } from "./options-api.js";
-import {
-	OptionsHeader,
-	SaveBar,
-	SettingsNavigation,
-} from "./options-shell.jsx";
+import { SaveBar, SettingsNavigation } from "./options-shell.jsx";
 import { PromptsSection } from "./prompts-section.jsx";
-import { AuthenticationDialog, SetupSection } from "./setup-section.jsx";
+import {
+	AuthenticationDialog,
+	SetupSection,
+	SubtitlesSection,
+} from "./setup-section.jsx";
 import { useSystemTheme } from "./use-system-theme.js";
 
 const optionsApi = createOptionsApi();
@@ -32,10 +32,6 @@ const INITIAL_PERMISSION = Object.freeze({
 	message: "Checking permission…",
 	origins: [],
 	status: "checking",
-});
-const INITIAL_TEST_STATE = Object.freeze({
-	details: "Sends one sample translation through the selected pi-ai model.",
-	status: "Ready to test your connection.",
 });
 const INITIAL_AUTH_FLOW = Object.freeze({
 	event: null,
@@ -67,6 +63,7 @@ function OptionsApp() {
 		createOptionsDraft(Settings.DEFAULT_SETTINGS),
 	);
 	const [activeTab, setActiveTab] = useState("setup");
+	const [editor, setEditor] = useState("inline");
 	const [catalog, setCatalog] = useState([]);
 	const [authStatus, setAuthStatus] = useState({
 		loggedIn: false,
@@ -79,7 +76,7 @@ function OptionsApp() {
 	const [loadError, setLoadError] = useState("");
 	const [invalidFields, setInvalidFields] = useState(() => new Set());
 	const [permission, setPermission] = useState(INITIAL_PERMISSION);
-	const [testState, setTestState] = useState(INITIAL_TEST_STATE);
+	const [testState, setTestState] = useState(null);
 	const [banner, setBanner] = useState(null);
 	const [previewTheme, setPreviewTheme] = useState("light");
 	const [saving, setSaving] = useState(false);
@@ -145,7 +142,9 @@ function OptionsApp() {
 
 	useEffect(() => {
 		if (focusTarget) {
-			document.getElementById(focusTarget)?.focus();
+			const target = document.getElementById(focusTarget);
+			target?.focus({ preventScroll: true });
+			target?.scrollIntoView({ block: "nearest" });
 			setFocusTarget("");
 		}
 	}, [focusTarget]);
@@ -157,10 +156,23 @@ function OptionsApp() {
 		}
 	}, [authFlow.open, authBusy]);
 
+	function navigate(section) {
+		setActiveTab(section);
+		window.scrollTo(0, 0);
+	}
+
+	function editAppearance() {
+		setEditor("inline");
+		navigate("appearance");
+		setFocusTarget("settings-heading");
+	}
+
 	function revealInvalidField(id) {
 		const field = document.getElementById(id);
 		const panel = field?.closest("[data-panel]");
 		if (panel) {
+			const editor = field.closest("[data-editor]");
+			if (editor) setEditor(editor.dataset.editor);
 			field
 				.closest(".appearance-disclosure")
 				?.querySelector('.appearance-disclosure-trigger[data-state="closed"]')
@@ -214,18 +226,48 @@ function OptionsApp() {
 		return next;
 	}
 
-	function onField(path, value) {
-		setInvalidFields((current) => clearEditedFieldError(current, path));
+	function onField(path, value, inputId) {
+		const remaining = clearEditedFieldError(invalidFields, path, inputId);
+		setInvalidFields(remaining);
+		if (remaining.size === 0) setBanner(null);
+		if (!operations.current.test) setTestState(null);
 		setDraft((current) => updateDraftField(current, path, value));
 	}
 
 	async function refreshAuthStatus(providerId, providers = catalog) {
 		const status = await optionsApi.getAuthStatus(providerId);
-		setAuthStatus(formatAuthStatus(status, providerId, providers));
+		if (draftRef.current.provider === providerId) {
+			setAuthStatus(formatAuthStatus(status, providerId, providers));
+		}
 		return status;
 	}
 
+	function updateAuthStatus(providerId) {
+		setAuthStatus({ loggedIn: false, message: "Checking authentication…" });
+		void refreshAuthStatus(providerId).catch(() => {
+			if (draftRef.current.provider === providerId) {
+				setAuthStatus({
+					loggedIn: false,
+					message: "Authentication status is unavailable.",
+				});
+			}
+		});
+	}
+
+	function discardChanges() {
+		setDraft(savedSettings);
+		setInvalidFields(new Set());
+		setTestState(null);
+		setBanner(null);
+		if (draft.provider !== savedSettings.provider) {
+			updateAuthStatus(savedSettings.provider);
+		}
+		void refreshPermission(savedSettings);
+	}
+
 	function onProvider(providerId) {
+		setTestState(null);
+		setBanner(null);
 		const provider = catalog.find((item) => item.id === providerId);
 		setInvalidFields((current) => clearEditedFieldError(current, "provider"));
 		setDraft((current) => {
@@ -236,16 +278,7 @@ function OptionsApp() {
 			draftRef.current = next;
 			return next;
 		});
-		setAuthStatus({
-			loggedIn: false,
-			message: `Checking ${provider?.name || providerId} authentication…`,
-		});
-		void refreshAuthStatus(providerId).catch(() => {
-			setAuthStatus({
-				loggedIn: false,
-				message: "Authentication status is unavailable.",
-			});
-		});
+		updateAuthStatus(providerId);
 		queueMicrotask(() => void refreshPermission(draftRef.current));
 	}
 
@@ -402,6 +435,7 @@ function OptionsApp() {
 				draftRef.current = next;
 				return next;
 			});
+			setTestState(null);
 			await refreshAuthStatus(providerId, providers);
 			await refreshPermission(draftRef.current);
 			setBanner({
@@ -425,6 +459,7 @@ function OptionsApp() {
 		setBanner(null);
 		try {
 			await optionsApi.auth.refresh(draft.provider);
+			setTestState(null);
 			await refreshAuthStatus(draft.provider);
 			setBanner({ message: "Credential refreshed.", tone: "green" });
 		} catch (error) {
@@ -439,6 +474,7 @@ function OptionsApp() {
 		setBanner(null);
 		try {
 			await optionsApi.auth.logout(draft.provider);
+			setTestState(null);
 			await refreshAuthStatus(draft.provider);
 			setBanner({ message: "Credential removed.", tone: "green" });
 		} catch (error) {
@@ -448,8 +484,8 @@ function OptionsApp() {
 		}
 	}
 
-	function onAppearanceField(path, value) {
-		onField(["translationAppearance", ...path], value);
+	function onAppearanceField(path, value, inputId) {
+		onField(["translationAppearance", ...path], value, inputId);
 	}
 
 	function resetPrompt(kind) {
@@ -466,18 +502,36 @@ function OptionsApp() {
 		});
 	}
 
+	function clearAppearanceErrors(inlineOnly) {
+		const remaining = new Set(
+			[...invalidFields].filter(
+				(id) =>
+					!id.startsWith("inline-") &&
+					(inlineOnly || !id.startsWith("selection-")),
+			),
+		);
+		setInvalidFields(remaining);
+		if (!remaining.size) setBanner(null);
+	}
+
+	function applyPreset(presetId) {
+		clearAppearanceErrors(true);
+		setDraft((current) => applyAppearancePreset(current, presetId));
+	}
+
 	function resetAppearance() {
+		clearAppearanceErrors(false);
 		setDraft((current) => resetAppearanceDraft(current));
 		setBanner({
 			message:
-				"Appearance reset to Calm Reading and Mist Blue. Save settings to apply it.",
+				"Appearance reset to Calm Reading and Mist Blue. Save changes to apply it.",
 			tone: "green",
 		});
 	}
 
 	async function handleSave(event) {
 		event.preventDefault();
-		if (operations.current.save || !loaded) {
+		if (operations.current.save || operations.current.test || !loaded) {
 			return;
 		}
 
@@ -516,7 +570,7 @@ function OptionsApp() {
 	}
 
 	async function handleTestConnection() {
-		if (operations.current.test || !loaded) {
+		if (operations.current.test || operations.current.save || !loaded) {
 			return;
 		}
 
@@ -544,7 +598,7 @@ function OptionsApp() {
 			const permissionGranted = await optionsApi.requestPermission(
 				validation.settings,
 			);
-			await refreshPermission(validation.settings);
+			await refreshPermission(draftRef.current);
 
 			if (!permissionGranted) {
 				setTestState({
@@ -610,16 +664,14 @@ function OptionsApp() {
 
 	return (
 		<Theme
-			accentColor="teal"
+			accentColor="blue"
 			appearance={theme}
-			grayColor="sage"
+			grayColor="slate"
 			hasBackground={false}
 			radius="large"
 			scaling="100%"
 		>
 			<main className="options-layout">
-				<OptionsHeader />
-
 				<form
 					aria-busy={!loaded}
 					className="options-form"
@@ -628,86 +680,104 @@ function OptionsApp() {
 					onInvalid={handleInvalid}
 					onSubmit={handleSave}
 				>
-					<fieldset className="options-fieldset" disabled={!loaded}>
-						<Tabs.Root value={activeTab} onValueChange={setActiveTab}>
-							<SettingsNavigation />
-
-							<Tabs.Content
-								className="tab-content"
-								data-panel="setup"
-								forceMount
-								value="setup"
-							>
-								<SetupSection
-									auth={{ busy: authBusy, status: authStatus }}
-									catalog={catalog}
-									draft={draft}
-									invalidFields={invalidFields}
-									onAuthenticate={handleAuthenticate}
-									onBlurProvider={() => refreshPermission(draftRef.current)}
-									onField={onField}
-									onLogout={handleLogout}
-									onProvider={onProvider}
-									onRefreshCredential={handleRefreshCredential}
-									permission={permission}
-									testState={testState}
-								/>
-							</Tabs.Content>
-							<Tabs.Content
-								className="tab-content"
-								data-panel="appearance"
-								forceMount
-								value="appearance"
-							>
-								<AppearanceSection
-									dirty={dirty}
-									draft={draft}
-									onAppearanceField={onAppearanceField}
-									onApplyPreset={(presetId) =>
-										setDraft((current) =>
-											applyAppearancePreset(current, presetId),
-										)
-									}
-									onField={onField}
-									onResetAppearance={resetAppearance}
-									previewTheme={previewTheme}
-									setPreviewTheme={setPreviewTheme}
-								/>
-							</Tabs.Content>
-							<Tabs.Content
-								className="tab-content"
-								data-panel="prompts"
-								forceMount
-								value="prompts"
-							>
-								<PromptsSection
-									draft={draft}
-									invalidFields={invalidFields}
-									onField={onField}
-									onReset={resetPrompt}
-									preview={promptPreview}
-								/>
-							</Tabs.Content>
-							<Tabs.Content
-								className="tab-content"
-								data-panel="advanced"
-								forceMount
-								value="advanced"
-							>
-								<AdvancedSection draft={draft} onField={onField} />
-							</Tabs.Content>
-						</Tabs.Root>
-					</fieldset>
-
-					<SaveBar
-						banner={banner}
-						dirty={dirty}
-						loaded={loaded}
-						loadError={loadError}
-						onTest={handleTestConnection}
-						saving={saving}
-						testing={testing}
-					/>
+					<Tabs.Root
+						className="settings-layout"
+						value={activeTab}
+						onValueChange={navigate}
+						orientation="vertical"
+					>
+						<SettingsNavigation activeTab={activeTab} onNavigate={navigate} />
+						<div className="settings-pane">
+							<SaveBar
+								activeTab={activeTab}
+								banner={banner}
+								dirty={dirty}
+								loaded={loaded}
+								loadError={loadError}
+								onDiscard={discardChanges}
+								saving={saving}
+								testing={testing}
+							/>
+							<fieldset className="options-fieldset" disabled={!loaded}>
+								<Tabs.Content
+									className="tab-content"
+									data-panel="setup"
+									forceMount
+									value="setup"
+								>
+									<SetupSection
+										auth={{ busy: authBusy, status: authStatus }}
+										catalog={catalog}
+										draft={draft}
+										invalidFields={invalidFields}
+										onAuthenticate={handleAuthenticate}
+										onBlurProvider={() => refreshPermission(draftRef.current)}
+										onField={onField}
+										onLogout={handleLogout}
+										onProvider={onProvider}
+										onRefreshCredential={handleRefreshCredential}
+										permission={permission}
+										testState={testState}
+										onTest={handleTestConnection}
+										testing={testing}
+										saving={saving}
+										onEditAppearance={editAppearance}
+										previewTheme={previewTheme}
+										setPreviewTheme={setPreviewTheme}
+									/>
+								</Tabs.Content>
+								<Tabs.Content
+									className="tab-content"
+									data-panel="appearance"
+									forceMount
+									value="appearance"
+								>
+									<AppearanceSection
+										editor={editor}
+										setEditor={setEditor}
+										invalidFields={invalidFields}
+										draft={draft}
+										onAppearanceField={onAppearanceField}
+										onApplyPreset={applyPreset}
+										onField={onField}
+										onResetAppearance={resetAppearance}
+										previewTheme={previewTheme}
+										setPreviewTheme={setPreviewTheme}
+									/>
+								</Tabs.Content>
+								<Tabs.Content
+									className="tab-content"
+									data-panel="subtitles"
+									forceMount
+									value="subtitles"
+								>
+									<SubtitlesSection draft={draft} onField={onField} />
+								</Tabs.Content>
+								<Tabs.Content
+									className="tab-content"
+									data-panel="prompts"
+									forceMount
+									value="prompts"
+								>
+									<PromptsSection
+										draft={draft}
+										invalidFields={invalidFields}
+										onField={onField}
+										onReset={resetPrompt}
+										preview={promptPreview}
+									/>
+								</Tabs.Content>
+								<Tabs.Content
+									className="tab-content"
+									data-panel="advanced"
+									forceMount
+									value="advanced"
+								>
+									<AdvancedSection draft={draft} onField={onField} />
+								</Tabs.Content>
+							</fieldset>
+						</div>
+					</Tabs.Root>
 				</form>
 				<AuthenticationDialog
 					flow={{
