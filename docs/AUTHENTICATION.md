@@ -18,13 +18,16 @@ Amazon Bedrock is intentionally excluded because its adapter requires the Node-o
 
 ## Configure an API-key provider
 
-1. Open **Extension options → Setup**.
+1. Open **Extension options → Translation**.
 2. Search for and select a provider and one of its models.
 3. Choose **Configure authentication** or **Change authentication**.
 4. At **Select authentication method**, choose **Sign in with an API key**. Providers with only one method continue directly.
 5. Complete the provider-owned prompts. Providers such as Cloudflare and Azure request the endpoint fields required by their APIs.
 6. Choose **Test Connection** and approve the exact endpoint origin when Chrome asks.
-7. Save the settings.
+7. Choose **Save changes**.
+
+Credentials and permission grants take effect separately from the settings draft.
+**Discard** does not remove them.
 
 The authentication dialog is the only place a new secret is entered.
 Its prompt receives focus, Tab and Shift+Tab stay inside the dialog, and Escape cancels the operation.

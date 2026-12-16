@@ -1,125 +1,42 @@
 import {
 	ChevronDownIcon,
-	EyeOpenIcon,
-	MoonIcon,
+	LayersIcon,
+	ReaderIcon,
 	ResetIcon,
-	SunIcon,
-	TokensIcon,
 } from "@radix-ui/react-icons";
-import { Button, Card, Heading, Text } from "@radix-ui/themes";
-import { Accordion, ToggleGroup } from "radix-ui";
+import { Accordion, VisuallyHidden } from "radix-ui";
 import { APPEARANCE_LIMITS } from "../shared/appearance.js";
 import { SELECTION_STYLES } from "../shared/selection-style.js";
-import {
-	ReadingAppearancePreview,
-	SelectionAppearancePreview,
-} from "./appearance-preview.jsx";
+import { LivePreview, PreviewLink } from "./appearance-preview.jsx";
 import {
 	CheckboxField,
 	FieldLabel,
-	FormSection,
 	NativeSelect,
 	NumberInput,
 } from "./components.jsx";
+import { READING_STYLES } from "./model.js";
 
-const TYPOGRAPHY_FIELDS = [
-	{
-		id: "inline-font-size",
-		key: "fontSizePx",
-		label: "Font Size (px)",
-		max: APPEARANCE_LIMITS.inline.fontSizePx[1],
-		min: APPEARANCE_LIMITS.inline.fontSizePx[0],
-		step: 1,
-	},
-	{
-		id: "inline-line-height",
-		key: "lineHeight",
-		label: "Line Height",
-		max: APPEARANCE_LIMITS.inline.lineHeight[1],
-		min: APPEARANCE_LIMITS.inline.lineHeight[0],
-		step: 0.01,
-	},
+const INLINE_SIZE_FIELDS = [
+	["fontSizePx", "font-size", "Font size (px)"],
+	["lineHeight", "line-height", "Line height"],
 ];
 const LAYOUT_FIELDS = [
-	[
-		"inline-max-width",
-		"maxWidthPx",
-		"Maximum Width (px)",
-		...APPEARANCE_LIMITS.inline.maxWidthPx,
-	],
-	[
-		"inline-margin-top",
-		"marginTopPx",
-		"Top Spacing (px)",
-		...APPEARANCE_LIMITS.inline.marginTopPx,
-	],
-	[
-		"inline-margin-bottom",
-		"marginBottomPx",
-		"Bottom Spacing (px)",
-		...APPEARANCE_LIMITS.inline.marginBottomPx,
-	],
-	[
-		"inline-padding-vertical",
-		"paddingVerticalPx",
-		"Vertical Padding (px)",
-		...APPEARANCE_LIMITS.inline.paddingVerticalPx,
-	],
-	[
-		"inline-padding-horizontal",
-		"paddingHorizontalPx",
-		"Horizontal Padding (px)",
-		...APPEARANCE_LIMITS.inline.paddingHorizontalPx,
-	],
-	[
-		"inline-border-radius",
-		"borderRadiusPx",
-		"Corner Radius (px)",
-		...APPEARANCE_LIMITS.inline.borderRadiusPx,
-	],
-	[
-		"inline-accent-width",
-		"accentWidthPx",
-		"Accent Width (px)",
-		...APPEARANCE_LIMITS.inline.accentWidthPx,
-	],
+	["maxWidthPx", "max-width", "Max width (px)"],
+	["accentWidthPx", "accent-width", "Accent width (px)"],
+	["marginTopPx", "margin-top", "Space above (px)"],
+	["marginBottomPx", "margin-bottom", "Space below (px)"],
+	["paddingVerticalPx", "padding-vertical", "Vertical padding (px)"],
+	["paddingHorizontalPx", "padding-horizontal", "Side padding (px)"],
+	["borderRadiusPx", "border-radius", "Radius (px)"],
 ];
-const SELECTION_FIELDS = [
-	[
-		"selection-width",
-		"widthPx",
-		"Width (px)",
-		...APPEARANCE_LIMITS.selection.widthPx,
-		1,
-	],
-	[
-		"selection-font-size",
-		"fontSizePx",
-		"Font Size (px)",
-		...APPEARANCE_LIMITS.selection.fontSizePx,
-		1,
-	],
-	[
-		"selection-line-height",
-		"lineHeight",
-		"Line Height",
-		...APPEARANCE_LIMITS.selection.lineHeight,
-		0.01,
-	],
-	[
-		"selection-border-radius",
-		"borderRadiusPx",
-		"Corner Radius (px)",
-		...APPEARANCE_LIMITS.selection.borderRadiusPx,
-		1,
-	],
-	[
-		"selection-surface-opacity",
-		"surfaceOpacityPercent",
-		"Surface Opacity (%)",
-		...APPEARANCE_LIMITS.selection.surfaceOpacityPercent,
-		1,
-	],
+const SELECTION_SIZE_FIELDS = [
+	["widthPx", "width", "Width (px)"],
+	["fontSizePx", "font-size", "Font size (px)"],
+];
+const PANEL_DETAIL_FIELDS = [
+	["lineHeight", "line-height", "Line height"],
+	["borderRadiusPx", "border-radius", "Radius (px)"],
+	["surfaceOpacityPercent", "surface-opacity", "Opacity (%)"],
 ];
 const INLINE_COLORS = [
 	["backgroundColor", "Background"],
@@ -133,45 +50,84 @@ const SELECTION_COLORS = [
 	["accentColor", "Accent"],
 ];
 
-function numberValue(event) {
-	return event.target.value === "" ? "" : Number(event.target.value);
-}
-
-function AppearanceNumber({ descriptor, onChange, value }) {
-	const [id, _key, label, min, max, step = 1] = descriptor;
+function StyleTiles({ active, inline = false, onChange, value }) {
+	const id = inline ? "translation-appearance-preset" : "selection-panel-style";
+	const name = inline ? "translationAppearancePreset" : "selectionPanelStyle";
+	const styles = inline ? READING_STYLES : SELECTION_STYLES;
 
 	return (
-		<NumberInput
+		<fieldset
+			aria-labelledby={`${id}-label`}
+			className="appearance-styles"
 			id={id}
-			label={label}
-			max={max}
-			min={min}
-			onChange={(event) => onChange(numberValue(event))}
-			step={step}
-			value={value}
-		/>
+		>
+			<legend>
+				<h2
+					className="field-label"
+					id={inline ? "reading-style-title" : "selection-panel-title"}
+				>
+					<span id={`${id}-label`}>
+						{inline ? "Reading style" : "Panel style"}
+					</span>
+					{value === "custom" && (
+						<>
+							{" "}
+							· <span className="field-note">Custom</span>
+						</>
+					)}
+				</h2>
+				{active && <PreviewLink />}
+			</legend>
+			<div className="appearance-tiles">
+				{Object.entries(styles).map(([styleId, { label }]) => (
+					<label htmlFor={`${id}-${styleId}`} key={styleId}>
+						<input
+							checked={value === styleId}
+							id={`${id}-${styleId}`}
+							name={name}
+							onChange={() => onChange(styleId)}
+							type="radio"
+							value={styleId}
+						/>
+						<span
+							aria-hidden="true"
+							className="appearance-sample"
+							data-style={styleId}
+						>
+							Aa
+						</span>
+						{label}
+					</label>
+				))}
+			</div>
+		</fieldset>
 	);
 }
 
-function ColorFields({ colors, fields, idPrefix, onChange }) {
+function NumberFields({ fields, invalidFields, mode, onChange, values }) {
 	return (
-		<div className="appearance-color-grid">
-			{fields.map(([key, label]) => {
-				const id = `${idPrefix}-${key
-					.replace("Color", "")
-					.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`)}`;
-
+		<div className="appearance-control-grid">
+			{fields.map(([key, suffix, label]) => {
+				const [min, max] = APPEARANCE_LIMITS[mode][key];
+				const id = `${mode}-${suffix}`;
 				return (
-					<FieldLabel id={id} key={key} label={label}>
-						{() => (
-							<input
-								id={id}
-								onChange={(event) => onChange(key, event.target.value)}
-								type="color"
-								value={colors[key]}
-							/>
-						)}
-					</FieldLabel>
+					<NumberInput
+						id={id}
+						invalid={invalidFields.has(id)}
+						key={key}
+						label={label}
+						max={max}
+						min={min}
+						onChange={({ target }) =>
+							onChange(
+								[mode, key],
+								target.value === "" ? "" : target.valueAsNumber,
+								id,
+							)
+						}
+						step={key === "lineHeight" ? 0.01 : 1}
+						value={values[key]}
+					/>
 				);
 			})}
 		</div>
@@ -194,317 +150,255 @@ function DisclosureGroup({ children, label, value }) {
 	);
 }
 
+function ColorDisclosures({ mode, onChange, values }) {
+	const fields = mode === "inline" ? INLINE_COLORS : SELECTION_COLORS;
+	return ["light", "dark"].map((theme) => (
+		<DisclosureGroup
+			key={theme}
+			label={theme === "light" ? "Light Colors" : "Dark Colors"}
+			value={`${mode}-${theme}-colors`}
+		>
+			<div className="appearance-control-grid">
+				{fields.map(([key, label]) => {
+					const id = `${mode}-${theme}-${key.replace("Color", "")}`;
+					return (
+						<FieldLabel id={id} key={key} label={label}>
+							{() => (
+								<input
+									id={id}
+									onChange={(event) =>
+										onChange([mode, theme, key], event.target.value)
+									}
+									type="color"
+									value={values[theme][key]}
+								/>
+							)}
+						</FieldLabel>
+					);
+				})}
+			</div>
+		</DisclosureGroup>
+	));
+}
+
+function InlineEditor({
+	active,
+	appearance,
+	invalidFields,
+	onChange,
+	onApplyPreset,
+}) {
+	const { inline, presetId } = appearance;
+	return (
+		<section
+			aria-labelledby="reading-style-title"
+			className="appearance-panel field-stack"
+			data-editor="inline"
+			hidden={!active}
+		>
+			<StyleTiles
+				active={active}
+				inline
+				onChange={onApplyPreset}
+				value={presetId}
+			/>
+			<NumberFields
+				fields={INLINE_SIZE_FIELDS}
+				invalidFields={invalidFields}
+				mode="inline"
+				onChange={onChange}
+				values={inline}
+			/>
+			<div className="appearance-checks">
+				<CheckboxField
+					checked={inline.showLabel}
+					id="inline-show-label"
+					label="Show translation label"
+					onChange={(event) =>
+						onChange(["inline", "showLabel"], event.target.checked)
+					}
+				/>
+				<CheckboxField
+					checked={inline.showBackground}
+					id="inline-show-background"
+					label="Show background"
+					onChange={(event) =>
+						onChange(["inline", "showBackground"], event.target.checked)
+					}
+				/>
+			</div>
+			<Accordion.Root className="appearance-disclosures" type="multiple">
+				<DisclosureGroup label="Typography" value="inline-typography">
+					<div className="appearance-control-grid">
+						<NativeSelect
+							id="inline-font-family"
+							label="Font family"
+							onChange={(event) =>
+								onChange(["inline", "fontFamily"], event.target.value)
+							}
+							value={inline.fontFamily}
+						>
+							<option value="sans-serif">Sans serif</option>
+							<option value="serif">Serif</option>
+							<option value="monospace">Monospace</option>
+							<option value="inherit">Use page font</option>
+						</NativeSelect>
+						<NativeSelect
+							id="inline-font-weight"
+							label="Font weight"
+							onChange={(event) =>
+								onChange(["inline", "fontWeight"], Number(event.target.value))
+							}
+							value={inline.fontWeight}
+						>
+							<option value="400">Regular · 400</option>
+							<option value="500">Medium · 500</option>
+							<option value="600">Semibold · 600</option>
+						</NativeSelect>
+					</div>
+				</DisclosureGroup>
+				<DisclosureGroup label="Layout" value="inline-layout">
+					<NumberFields
+						fields={LAYOUT_FIELDS}
+						invalidFields={invalidFields}
+						mode="inline"
+						onChange={onChange}
+						values={inline}
+					/>
+					<CheckboxField
+						checked={inline.enableFadeAnimation}
+						id="inline-enable-fade"
+						label="Fade in translations"
+						onChange={(event) =>
+							onChange(["inline", "enableFadeAnimation"], event.target.checked)
+						}
+					/>
+				</DisclosureGroup>
+				<ColorDisclosures mode="inline" onChange={onChange} values={inline} />
+			</Accordion.Root>
+		</section>
+	);
+}
+
+function SelectionEditor({ active, draft, invalidFields, onChange, onField }) {
+	const { selection } = draft.translationAppearance;
+	return (
+		<section
+			aria-labelledby="selection-panel-title"
+			className="appearance-panel field-stack"
+			data-editor="selection"
+			hidden={!active}
+		>
+			<StyleTiles
+				active={active}
+				onChange={(style) => onChange(["selection", "styleId"], style)}
+				value={selection.styleId}
+			/>
+			<NumberFields
+				fields={SELECTION_SIZE_FIELDS}
+				invalidFields={invalidFields}
+				mode="selection"
+				onChange={onChange}
+				values={selection}
+			/>
+			<NativeSelect
+				id="selection-panel-position-mode"
+				label="Panel position"
+				name="selectionPanelPositionMode"
+				onChange={(event) =>
+					onField("selectionPanelPositionMode", event.target.value)
+				}
+				value={draft.selectionPanelPositionMode}
+			>
+				<option value="near-selection">Near selected text</option>
+				<option value="bottom-right">Bottom-right corner</option>
+			</NativeSelect>
+			<Accordion.Root className="appearance-disclosures" type="multiple">
+				<DisclosureGroup label="Panel details" value="selection-details">
+					<NumberFields
+						fields={PANEL_DETAIL_FIELDS}
+						invalidFields={invalidFields}
+						mode="selection"
+						onChange={onChange}
+						values={selection}
+					/>
+				</DisclosureGroup>
+				<ColorDisclosures
+					mode="selection"
+					onChange={onChange}
+					values={selection}
+				/>
+			</Accordion.Root>
+		</section>
+	);
+}
+
 function AppearanceSection({
-	dirty,
 	draft,
+	editor,
+	invalidFields,
 	onAppearanceField,
 	onApplyPreset,
 	onField,
 	onResetAppearance,
 	previewTheme,
+	setEditor,
 	setPreviewTheme,
 }) {
-	const appearance = draft.translationAppearance;
-	const inline = appearance.inline;
-	const selection = appearance.selection;
-
 	return (
-		<FormSection
-			className="appearance-section"
-			id="appearance-section-title"
-			icon={TokensIcon}
-			title="Appearance"
-			description="A reading space that feels like you. Preview every detail before saving."
-		>
-			<Card
-				className="appearance-panel"
-				size="3"
-				aria-labelledby="reading-style-title"
-			>
-				<div className="appearance-panel-header appearance-heading-row">
-					<div>
-						<Heading as="h3" id="reading-style-title" size="3">
-							Bilingual Reading
-						</Heading>
-						<Text as="p" className="field-note" size="1">
-							Customize extension-owned translations without changing the
-							original page text.
-						</Text>
-					</div>
-					<Button
-						highContrast
-						id="reset-appearance-button"
-						onClick={onResetAppearance}
+		<div className="appearance-section settings-split">
+			<div className="appearance-editor field-stack">
+				<fieldset className="appearance-switch">
+					<VisuallyHidden.Root asChild>
+						<legend>Appearance editor</legend>
+					</VisuallyHidden.Root>
+					<button
+						aria-pressed={editor === "inline"}
+						data-edit="inline"
+						onClick={() => setEditor("inline")}
 						type="button"
-						variant="soft"
 					>
-						<ResetIcon aria-hidden="true" />
-						Reset Appearance
-					</Button>
-				</div>
-
-				<NativeSelect
-					id="translation-appearance-preset"
-					label="Style Preset"
-					name="translationAppearancePreset"
-					onChange={(event) => onApplyPreset(event.target.value)}
-					value={appearance.presetId}
-				>
-					<option value="calm-reading">Calm Reading</option>
-					<option value="minimal">Minimal</option>
-					<option value="high-contrast">High Contrast</option>
-					<option value="custom">Custom</option>
-				</NativeSelect>
-
-				<div className="preview-heading">
-					<span className="preview-caption">
-						<EyeOpenIcon aria-hidden="true" /> Live preview
-					</span>
-					<ToggleGroup.Root
-						aria-label="Preview color scheme"
-						className="preview-toolbar"
-						onValueChange={(value) => value && setPreviewTheme(value)}
-						type="single"
-						value={previewTheme}
+						<ReaderIcon aria-hidden="true" /> Page text
+					</button>
+					<button
+						aria-pressed={editor === "selection"}
+						data-edit="selection"
+						onClick={() => setEditor("selection")}
+						type="button"
 					>
-						<ToggleGroup.Item
-							className="preview-theme-button"
-							data-appearance-theme="light"
-							value="light"
-						>
-							<SunIcon aria-hidden="true" /> Light
-						</ToggleGroup.Item>
-						<ToggleGroup.Item
-							className="preview-theme-button"
-							data-appearance-theme="dark"
-							value="dark"
-						>
-							<MoonIcon aria-hidden="true" /> Dark
-						</ToggleGroup.Item>
-					</ToggleGroup.Root>
-				</div>
-
-				<ReadingAppearancePreview
-					appearance={appearance}
-					previewTheme={previewTheme}
-					targetLanguage={draft.targetLanguage}
+						<LayersIcon aria-hidden="true" /> Selection panel
+					</button>
+				</fieldset>
+				<InlineEditor
+					active={editor === "inline"}
+					invalidFields={invalidFields}
+					appearance={draft.translationAppearance}
+					onApplyPreset={onApplyPreset}
+					onChange={onAppearanceField}
 				/>
-
-				<Accordion.Root className="appearance-disclosures" type="multiple">
-					<DisclosureGroup label="Typography" value="inline-typography">
-						<div className="appearance-control-grid">
-							<NativeSelect
-								id="inline-font-family"
-								label="Font Family"
-								onChange={(event) =>
-									onAppearanceField(
-										["inline", "fontFamily"],
-										event.target.value,
-									)
-								}
-								value={inline.fontFamily}
-							>
-								<option value="serif">Serif</option>
-								<option value="sans-serif">Sans Serif</option>
-								<option value="monospace">Monospace</option>
-								<option value="inherit">Inherit from page</option>
-							</NativeSelect>
-							{TYPOGRAPHY_FIELDS.map((field) => (
-								<NumberInput
-									id={field.id}
-									key={field.key}
-									label={field.label}
-									max={field.max}
-									min={field.min}
-									onChange={(event) =>
-										onAppearanceField(["inline", field.key], numberValue(event))
-									}
-									step={field.step}
-									value={inline[field.key]}
-								/>
-							))}
-							<NativeSelect
-								id="inline-font-weight"
-								label="Font Weight"
-								onChange={(event) =>
-									onAppearanceField(
-										["inline", "fontWeight"],
-										Number(event.target.value),
-									)
-								}
-								value={inline.fontWeight}
-							>
-								<option value="400">Regular · 400</option>
-								<option value="500">Medium · 500</option>
-								<option value="600">Semibold · 600</option>
-							</NativeSelect>
-						</div>
-					</DisclosureGroup>
-
-					<DisclosureGroup label="Layout" value="inline-layout">
-						<div className="appearance-control-grid">
-							{LAYOUT_FIELDS.map((field) => (
-								<AppearanceNumber
-									descriptor={field}
-									key={field[1]}
-									onChange={(value) =>
-										onAppearanceField(["inline", field[1]], value)
-									}
-									value={inline[field[1]]}
-								/>
-							))}
-						</div>
-						<div className="appearance-toggle-grid">
-							<CheckboxField
-								checked={inline.showBackground}
-								id="inline-show-background"
-								label="Show background"
-								note="When off, translation text and markers inherit the page color for readability."
-								onChange={(event) =>
-									onAppearanceField(
-										["inline", "showBackground"],
-										event.target.checked,
-									)
-								}
-							/>
-							<CheckboxField
-								checked={inline.showLabel}
-								id="inline-show-label"
-								label="Show translation label"
-								onChange={(event) =>
-									onAppearanceField(
-										["inline", "showLabel"],
-										event.target.checked,
-									)
-								}
-							/>
-							<CheckboxField
-								checked={inline.enableFadeAnimation}
-								id="inline-enable-fade"
-								label="Fade in completed translations"
-								onChange={(event) =>
-									onAppearanceField(
-										["inline", "enableFadeAnimation"],
-										event.target.checked,
-									)
-								}
-							/>
-						</div>
-					</DisclosureGroup>
-
-					{["light", "dark"].map((theme) => (
-						<DisclosureGroup
-							key={`inline-${theme}`}
-							label={`${theme === "light" ? "Light" : "Dark"} Colors`}
-							value={`inline-${theme}-colors`}
-						>
-							<ColorFields
-								colors={inline[theme]}
-								fields={INLINE_COLORS}
-								idPrefix={`inline-${theme}`}
-								onChange={(key, value) =>
-									onAppearanceField(["inline", theme, key], value)
-								}
-							/>
-						</DisclosureGroup>
-					))}
-				</Accordion.Root>
-			</Card>
-
-			<Card
-				className="appearance-panel"
-				size="3"
-				aria-labelledby="selection-panel-title"
-			>
-				<div className="appearance-panel-header">
-					<Heading as="h3" id="selection-panel-title" size="3">
-						Selection Panel
-					</Heading>
-					<Text as="p" className="field-note" size="1">
-						These compact-panel controls stay independent from page translation
-						cards.
-					</Text>
-				</div>
-
-				<div className="appearance-control-grid selection-controls">
-					<NativeSelect
-						id="selection-panel-style"
-						label="Panel Style"
-						onChange={(event) =>
-							onAppearanceField(["selection", "styleId"], event.target.value)
-						}
-						value={selection.styleId}
-					>
-						{Object.entries(SELECTION_STYLES).map(([id, style]) => (
-							<option key={id} value={id}>
-								{style.label}
-							</option>
-						))}
-					</NativeSelect>
-					<NativeSelect
-						id="selection-panel-position-mode"
-						label="Panel Position"
-						name="selectionPanelPositionMode"
-						onChange={(event) =>
-							onField("selectionPanelPositionMode", event.target.value)
-						}
-						value={draft.selectionPanelPositionMode}
-					>
-						<option value="near-selection">Near selected text</option>
-						<option value="bottom-right">Bottom-right corner</option>
-					</NativeSelect>
-					{SELECTION_FIELDS.map((field) => (
-						<AppearanceNumber
-							descriptor={field}
-							key={field[1]}
-							onChange={(value) =>
-								onAppearanceField(["selection", field[1]], value)
-							}
-							value={selection[field[1]]}
-						/>
-					))}
-				</div>
-
-				<Accordion.Root className="appearance-disclosures" type="multiple">
-					{["light", "dark"].map((theme) => (
-						<DisclosureGroup
-							key={`selection-${theme}`}
-							label={`${theme === "light" ? "Light" : "Dark"} Colors`}
-							value={`selection-${theme}-colors`}
-						>
-							<ColorFields
-								colors={selection[theme]}
-								fields={SELECTION_COLORS}
-								idPrefix={`selection-${theme}`}
-								onChange={(key, value) =>
-									onAppearanceField(["selection", theme, key], value)
-								}
-							/>
-						</DisclosureGroup>
-					))}
-				</Accordion.Root>
-
-				<div
-					className="selection-preview-stage"
-					data-preview-theme={previewTheme}
+				<SelectionEditor
+					active={editor === "selection"}
+					invalidFields={invalidFields}
+					draft={draft}
+					onChange={onAppearanceField}
+					onField={onField}
+				/>
+				<button
+					className="appearance-reset"
+					id="reset-appearance-button"
+					onClick={onResetAppearance}
+					type="button"
 				>
-					<SelectionAppearancePreview
-						appearance={appearance}
-						previewTheme={previewTheme}
-					/>
-				</div>
-				<Text
-					as="p"
-					className="field-note preview-only-note"
-					id="appearance-preview-status"
-					size="1"
-				>
-					{dirty
-						? "Preview only — save settings to apply these changes."
-						: "Saved appearance preview."}
-				</Text>
-			</Card>
-		</FormSection>
+					<ResetIcon aria-hidden="true" /> Reset appearance
+				</button>
+			</div>
+			<LivePreview
+				draft={draft}
+				mode={editor}
+				previewTheme={previewTheme}
+				setPreviewTheme={setPreviewTheme}
+			/>
+		</div>
 	);
 }
 

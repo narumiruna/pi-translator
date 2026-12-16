@@ -2,19 +2,17 @@ import {
 	GlobeIcon,
 	LightningBoltIcon,
 	LockClosedIcon,
-	VideoIcon,
 } from "@radix-ui/react-icons";
-import { Text } from "@radix-ui/themes";
+import { Heading, Spinner, Text, TextField } from "@radix-ui/themes";
 import { Dialog } from "radix-ui";
 import { useEffect, useRef } from "react";
 
 import { BASIC_THINKING_LEVELS } from "../shared/settings.js";
+import { LivePreview, PreviewLink } from "./appearance-preview.jsx";
 import {
 	Button,
-	FormSection,
 	NativeSelect,
 	SearchableSelect,
-	StatusCard,
 	TextInput,
 } from "./components.jsx";
 
@@ -195,6 +193,12 @@ function SetupSection({
 	onRefreshCredential,
 	permission,
 	testState,
+	testing,
+	saving,
+	onTest,
+	onEditAppearance,
+	previewTheme,
+	setPreviewTheme,
 }) {
 	const provider = catalog.find((item) => item.id === draft.provider);
 	const models = provider?.models || [];
@@ -209,26 +213,42 @@ function SetupSection({
 	const thinkingNote = unsupportedThinkingLevel
 		? "The saved level is unavailable for this model. Model defaults will be used until you choose a supported level."
 		: customProvider
-			? "The endpoint must support the selected reasoning effort. Default keeps existing behavior; higher levels may increase latency and cost."
+			? "Check endpoint support. Higher levels may increase latency and cost."
 			: !selectedModel?.reasoning
-				? "This model does not support thinking. The setting is ignored."
-				: "Default keeps existing model behavior. Higher levels may increase latency and cost.";
+				? "Thinking is unavailable for this model."
+				: "Higher levels may increase latency and cost.";
 
 	return (
-		<div className="setup-grid">
-			<FormSection
-				id="api-section-title"
-				icon={LightningBoltIcon}
-				title="Model Provider"
-				description="Choose any browser-compatible provider and model from pi-ai."
-			>
-				<div className="field-stack">
+		<div className="settings-split">
+			<div className="translation-settings">
+				<div className="language-field">
+					<PreviewLink />
+					<TextInput
+						id="target-language"
+						invalid={invalidFields.has("target-language")}
+						label="Target language"
+						name="targetLanguage"
+						note="For pages, selected text, PDFs and YouTube subtitles."
+						onChange={(event) => onField("targetLanguage", event.target.value)}
+						placeholder="Traditional Chinese (Taiwan)"
+						required
+						value={draft.targetLanguage}
+					>
+						<TextField.Slot>
+							<GlobeIcon aria-hidden="true" />
+						</TextField.Slot>
+					</TextInput>
+				</div>
+				<Heading as="h2" size="4">
+					Model connection
+				</Heading>
+				<div className={customProvider ? "custom-fields" : "model-fields"}>
 					<SearchableSelect
 						id="provider"
 						invalid={invalidFields.has("provider")}
 						label="Provider"
 						name="provider"
-						note={`${catalog.length} providers are available in this browser build. Type to search by provider name or ID.`}
+						note="Search by name or ID."
 						onValueChange={onProvider}
 						options={catalog.map((item) => ({
 							keywords: [item.id],
@@ -286,7 +306,7 @@ function SetupSection({
 							name="model"
 							note={
 								selectedModel
-									? `${selectedModel.api} · ${selectedModel.contextWindow.toLocaleString()} token context${selectedModel.reasoning ? " · reasoning" : ""} · Type to search by model name or ID.`
+									? `${selectedModel.api} · ${selectedModel.contextWindow.toLocaleString()} token context${selectedModel.reasoning ? " · reasoning" : ""}`
 									: "Select a model from this provider."
 							}
 							onBlur={onBlurProvider}
@@ -302,30 +322,30 @@ function SetupSection({
 							value={draft.model}
 						/>
 					)}
-					<NativeSelect
-						disabled={!customProvider && !selectedModel}
-						id="thinking-level"
-						label="Thinking Level"
-						name="thinkingLevel"
-						note={thinkingNote}
-						onChange={(event) => onField("thinkingLevel", event.target.value)}
-						value={draft.thinkingLevel}
-					>
-						<option value="default">Default</option>
-						{thinkingLevels.map((level) => (
-							<option key={level} value={level}>
-								{level === "xhigh"
-									? "Extra High"
-									: level[0].toUpperCase() + level.slice(1)}
-							</option>
-						))}
-						{unsupportedThinkingLevel ? (
-							<option disabled value={draft.thinkingLevel}>
-								{draft.thinkingLevel} (unavailable)
-							</option>
-						) : null}
-					</NativeSelect>
 				</div>
+				<NativeSelect
+					disabled={!customProvider && !selectedModel}
+					id="thinking-level"
+					label="Thinking Level"
+					name="thinkingLevel"
+					note={thinkingNote}
+					onChange={(event) => onField("thinkingLevel", event.target.value)}
+					value={draft.thinkingLevel}
+				>
+					<option value="default">Default</option>
+					{thinkingLevels.map((level) => (
+						<option key={level} value={level}>
+							{level === "xhigh"
+								? "Extra High"
+								: level[0].toUpperCase() + level.slice(1)}
+						</option>
+					))}
+					{unsupportedThinkingLevel ? (
+						<option disabled value={draft.thinkingLevel}>
+							{draft.thinkingLevel} (unavailable)
+						</option>
+					) : null}
+				</NativeSelect>
 
 				<div className="credential-panel">
 					<div>
@@ -376,124 +396,120 @@ function SetupSection({
 					</div>
 				</div>
 
+				<section aria-label="Connection Test">
+					<div className="connection-row">
+						<div>
+							<Text as="p" size="2" weight="medium">
+								Endpoint access
+							</Text>
+							<Text
+								as="p"
+								aria-live="polite"
+								className="field-note"
+								data-status={permission.status}
+								id="permission-status"
+								size="1"
+							>
+								{permission.message}
+							</Text>
+						</div>
+						<Button
+							disabled={saving || testing}
+							id="test-button"
+							onClick={onTest}
+							type="button"
+							variant="surface"
+						>
+							{testing ? (
+								<Spinner size="1" />
+							) : (
+								<LightningBoltIcon aria-hidden="true" />
+							)}
+							{testing ? "Testing…" : "Test Connection"}
+						</Button>
+					</div>
+					<div aria-live="polite">
+						{testState && (
+							<div className="connection-result">
+								<Text as="p" id="test-status" size="2" weight="medium">
+									{testState.status}
+								</Text>
+								<Text as="p" className="field-note" id="test-details" size="1">
+									{testState.details}
+								</Text>
+							</div>
+						)}
+					</div>
+				</section>
 				<div className="privacy-note">
 					<LockClosedIcon aria-hidden="true" />
 					<Text as="p" size="1">
-						Credentials stay in local trusted extension storage. Provider access
-						is limited to the selected model endpoint.
+						Credentials are stored locally. Test Connection sends a sample to
+						the selected endpoint.
 					</Text>
 				</div>
-			</FormSection>
-
-			<div className="setup-preferences">
-				<FormSection
-					id="language-section-title"
-					icon={GlobeIcon}
-					title="Language"
-				>
-					<TextInput
-						id="target-language"
-						invalid={invalidFields.has("target-language")}
-						label="Target Language"
-						name="targetLanguage"
-						note="Translate pages and selected text into this language."
-						onChange={(event) => onField("targetLanguage", event.target.value)}
-						placeholder="Traditional Chinese (Taiwan)"
-						required
-						value={draft.targetLanguage}
-					/>
-				</FormSection>
-
-				<FormSection
-					id="youtube-subtitles-section-title"
-					icon={VideoIcon}
-					title="YouTube Subtitles"
-				>
-					<fieldset
-						className="choice-group"
-						aria-describedby="youtube-subtitle-display-note"
-					>
-						<legend>Display Mode</legend>
-						<Text
-							as="p"
-							className="field-note"
-							id="youtube-subtitle-display-note"
-							size="1"
-						>
-							Choose how translated captions appear in the player.
-						</Text>
-						<label className="choice-option">
-							<input
-								checked={draft.youtubeSubtitleDisplayMode === "bilingual"}
-								name="youtubeSubtitleDisplayMode"
-								onChange={(event) =>
-									onField("youtubeSubtitleDisplayMode", event.target.value)
-								}
-								type="radio"
-								value="bilingual"
-							/>
-							<span>
-								<strong>Original and translation</strong>
-								<small>Keep the original above its translation.</small>
-							</span>
-						</label>
-						<label className="choice-option">
-							<input
-								checked={
-									draft.youtubeSubtitleDisplayMode === "translation-only"
-								}
-								name="youtubeSubtitleDisplayMode"
-								onChange={(event) =>
-									onField("youtubeSubtitleDisplayMode", event.target.value)
-								}
-								type="radio"
-								value="translation-only"
-							/>
-							<span>
-								<strong>Translation only</strong>
-								<small>Hide the original when its translation is ready.</small>
-							</span>
-						</label>
-					</fieldset>
-				</FormSection>
 			</div>
-
-			<section className="status-grid" aria-label="Connection status">
-				<StatusCard title="Provider Origin Permission">
-					<Text
-						as="p"
-						aria-live="polite"
-						className="status-text"
-						data-status={permission.status}
-						id="permission-status"
-						size="2"
-					>
-						{permission.message}
-					</Text>
-				</StatusCard>
-				<StatusCard title="Connection Test">
-					<Text
-						as="p"
-						aria-live="polite"
-						className="status-text"
-						id="test-status"
-						size="2"
-					>
-						{testState.status}
-					</Text>
-					<Text
-						as="p"
-						className="field-note status-detail"
-						id="test-details"
-						size="1"
-					>
-						{testState.details}
-					</Text>
-				</StatusCard>
-			</section>
+			<LivePreview
+				draft={draft}
+				mode="inline"
+				onEditAppearance={onEditAppearance}
+				previewTheme={previewTheme}
+				setPreviewTheme={setPreviewTheme}
+			/>
 		</div>
 	);
 }
 
-export { AuthenticationDialog, SetupSection };
-export default SetupSection;
+function SubtitlesSection({ draft, onField }) {
+	return (
+		<div className="settings-split">
+			<fieldset
+				className="choice-group"
+				aria-describedby="youtube-subtitle-display-note"
+			>
+				<legend>Display Mode</legend>
+				<Text
+					as="p"
+					className="field-note"
+					id="youtube-subtitle-display-note"
+					size="1"
+				>
+					Choose how translated captions appear in the player.
+				</Text>
+				<label className="choice-option">
+					<input
+						checked={draft.youtubeSubtitleDisplayMode === "bilingual"}
+						name="youtubeSubtitleDisplayMode"
+						onChange={(event) =>
+							onField("youtubeSubtitleDisplayMode", event.target.value)
+						}
+						type="radio"
+						value="bilingual"
+					/>
+					<span>
+						<strong>Original and translation</strong>
+						<small>Keep the original above its translation.</small>
+					</span>
+				</label>
+				<label className="choice-option">
+					<input
+						checked={draft.youtubeSubtitleDisplayMode === "translation-only"}
+						name="youtubeSubtitleDisplayMode"
+						onChange={(event) =>
+							onField("youtubeSubtitleDisplayMode", event.target.value)
+						}
+						type="radio"
+						value="translation-only"
+					/>
+					<span>
+						<strong>Translation only</strong>
+						<small>Hide the original when its translation is ready.</small>
+					</span>
+				</label>
+			</fieldset>
+			<LivePreview draft={draft} mode="subtitles" />
+		</div>
+	);
+}
+
+export { AuthenticationDialog, SetupSection, SubtitlesSection };

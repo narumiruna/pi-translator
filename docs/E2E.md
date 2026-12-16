@@ -21,27 +21,34 @@ Each case selects different text to avoid a cache hit and verifies the target la
 
 ## Options UI Regression Coverage
 
-The dedicated options regression loads the packaged React and Radix UI and exercises keyboard-correct tabs, API-key visibility, drafts, prompt resets, persistence, permission status, connection failure/retry, and duplicate-action guards. Native and application validation must reveal the relevant tab, expand a closed Appearance disclosure when needed, and focus the invalid field.
+The options regression loads the packaged React and Radix UI.
+It tests the vertical tabs, the narrow-screen section menu, authentication dialogs, drafts, discard confirmation, prompt resets, persistence, and permission status.
+It checks that previews do not request translations and that **Test Connection** supports retry and prevents duplicate requests.
+Native and application validation must show the correct section and editor, expand a closed Appearance disclosure when necessary, and focus the invalid field.
 
-The options suite tests keyboard selection, persistence, and reset for **Panel Style**.
+The options suite tests keyboard selection, persistence, and reset for **Panel style**.
 It checks both palettes at 240, 280, and 480 px and measures text, decoration, and close control bounds on narrow and zoomed pages.
 Use the [manual checklist](TESTING.md#selection-translation) for the native context menu and screen-reader announcements.
 
 All numeric Appearance controls must match `APPEARANCE_LIMITS` and retain their expected input steps. Simultaneous validation errors must retain field-focus priority and clear only the edited field's invalid state.
 
-Every tab is checked in light and dark modes at 320, 390, 720, and 1280 px. The suite verifies save actions remain inside the viewport and unobscured at the top, middle, and bottom of the page, and checks preview bounds, 200% zoom, reduced-motion animation styles, and forced colors. It runs axe in both themes, inspects the Chrome accessibility tree, enforces a 500 ms local render budget, and rejects remote UI resources or console errors.
+The suite checks all five sections and both Appearance editors in light and dark modes at 320, 390, 720, and 1280 px.
+It verifies that save actions stay visible at the top, middle, and bottom of the page.
+It also checks preview bounds, 200% zoom, reduced motion, and forced colors.
+It runs axe in both themes, inspects the Chrome accessibility tree, enforces a 500 ms local render budget, and rejects remote UI resources or console errors.
 
-Screenshots in `e2e-artifacts/` include each tab in both themes, `radix-options-light.png`, `radix-options-appearance.png`, and `radix-options-dark-mobile.png`. Screen-reader announcement quality and Chrome's native permission prompt still require the manual options checklist in [TESTING.md](TESTING.md).
+Screenshots in `e2e-artifacts/` include each section in both themes, `radix-options-light.png`, `radix-options-appearance.png`, and `radix-options-dark-mobile.png`.
+Screen-reader announcement quality and Chrome's native permission prompt still require the manual options checklist in [TESTING.md](TESTING.md).
 
 ```bash
 PLAYWRIGHT_HEADLESS=1 npm run e2e:options
 ```
 
-![Settings setup in light mode](images/radix-options-light.png)
+![Translation settings in light mode](images/radix-options-light.png)
 
-![Independent reading and selection controls with a Warm Paper preview](images/radix-options-appearance.png)
+![Selection panel controls with a Warm Paper preview](images/radix-options-appearance.png)
 
-![Settings setup in dark mobile mode](images/radix-options-dark-mobile.png)
+![Translation settings on a narrow screen in dark mode](images/radix-options-dark-mobile.png)
 
 ## Restore Page Regression Coverage
 

@@ -2,6 +2,12 @@ import * as Appearance from "../shared/appearance.js";
 import * as Settings from "../shared/settings.js";
 import * as Api from "../translation/api.js";
 
+const READING_STYLES = {
+	"calm-reading": { label: "Calm Reading" },
+	minimal: { label: "Minimal" },
+	"high-contrast": { label: "High Contrast" },
+};
+
 const CONNECTION_ERROR_FALLBACK =
 	"Connection test failed. Check the endpoint and model.";
 const INVALID_DRAFT_FIELD_IDS = Object.freeze({
@@ -67,9 +73,9 @@ function getInvalidFieldIds(invalidFields = []) {
 		.map(([, id]) => id);
 }
 
-function clearEditedFieldError(invalidFields, path) {
+function clearEditedFieldError(invalidFields, path, inputId) {
 	const field = Array.isArray(path) ? path[0] : path;
-	const fieldId = INVALID_DRAFT_FIELD_IDS[field];
+	const fieldId = inputId || INVALID_DRAFT_FIELD_IDS[field];
 
 	if (!fieldId || !invalidFields?.has(fieldId)) {
 		return invalidFields;
@@ -157,6 +163,7 @@ export {
 	getInvalidFieldIds,
 	isOptionsDraftDirty,
 	normalizeOptionsDraft,
+	READING_STYLES,
 	resetAppearanceDraft,
 	updateDraftField,
 };

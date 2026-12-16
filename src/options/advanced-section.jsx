@@ -6,7 +6,7 @@ function AdvancedSection({ draft, onField }) {
 		<FormSection
 			id="advanced-section-title"
 			icon={MixerHorizontalIcon}
-			title="Advanced"
+			title="Page controls and sites"
 			description="Choose how to start and restore page translation, where it runs, and what diagnostic details you see."
 		>
 			<div className="field-stack">

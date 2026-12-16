@@ -394,6 +394,22 @@ async function launchExtensionContext(config, originPatterns = []) {
 	}
 }
 
+async function selectSettingsSection(page, section) {
+	const picker = page.locator("#settings-section");
+	await picker.waitFor({ state: "attached" });
+	if (await picker.isVisible()) {
+		await picker.selectOption(section);
+	} else {
+		await page.locator(`[data-tab="${section}"]`).click();
+	}
+	await page.locator(`[data-panel="${section}"]`).waitFor({ state: "visible" });
+}
+
+async function selectAppearanceEditor(page, editor) {
+	await page.locator(`[data-edit="${editor}"]`).click();
+	await page.locator(`#${editor}-font-size`).waitFor({ state: "visible" });
+}
+
 async function saveOptions(context, extensionId, config, options = {}) {
 	const page = await context.newPage();
 	const optionsUrl = await getOptionsUrl(context, extensionId);
@@ -428,6 +444,7 @@ async function saveOptions(context, extensionId, config, options = {}) {
 	await page.locator("#model").fill(config.model);
 	await page.locator("#target-language").fill(config.targetLanguage);
 	if (options.youtubeSubtitleDisplayMode) {
+		await selectSettingsSection(page, "subtitles");
 		const displayModeInput = page.locator(
 			`[name="youtubeSubtitleDisplayMode"][value="${options.youtubeSubtitleDisplayMode}"]`,
 		);
@@ -448,19 +465,25 @@ async function saveOptions(context, extensionId, config, options = {}) {
 			"YouTube display mode should preserve the native checked indicator.",
 		);
 	}
-	await page.locator('[data-tab="appearance"]').click();
-	await page
-		.locator("#selection-panel-position-mode")
-		.selectOption(options.selectionPanelPositionMode || "near-selection");
-
+	await selectSettingsSection(page, "appearance");
+	let editor = "inline";
 	if (options.appearancePreset) {
 		await page
-			.locator("#translation-appearance-preset")
-			.selectOption(options.appearancePreset);
+			.locator(
+				`input[name="translationAppearancePreset"][value="${options.appearancePreset}"]`,
+			)
+			.check();
 	}
 	for (const [selector, value] of Object.entries(
 		options.appearanceValues || {},
 	)) {
+		const nextEditor = selector.startsWith("#selection-")
+			? "selection"
+			: "inline";
+		if (nextEditor !== editor) {
+			await selectAppearanceEditor(page, nextEditor);
+			editor = nextEditor;
+		}
 		const input = page.locator(selector);
 
 		await input.evaluate((element, nextValue) => {
@@ -485,6 +508,10 @@ async function saveOptions(context, extensionId, config, options = {}) {
 		}, value);
 	}
 
+	if (editor !== "selection") await selectAppearanceEditor(page, "selection");
+	await page
+		.locator("#selection-panel-position-mode")
+		.selectOption(options.selectionPanelPositionMode || "near-selection");
 	await page.locator("#save-button").click();
 	await waitForText(
 		page.locator("#form-status"),
@@ -493,6 +520,9 @@ async function saveOptions(context, extensionId, config, options = {}) {
 		"Save banner",
 	);
 
+	if (options.runConnectionTest || options.expectPermissionStatus !== false) {
+		await selectSettingsSection(page, "setup");
+	}
 	if (options.expectPermissionStatus !== false) {
 		const permissionStatus = await waitForText(
 			page.locator("#permission-status"),
@@ -537,6 +567,10 @@ async function saveOptions(context, extensionId, config, options = {}) {
 	}
 
 	if (options.screenshotName) {
+		if (options.appearanceValues && !options.runConnectionTest) {
+			await selectSettingsSection(page, "appearance");
+			await selectAppearanceEditor(page, "inline");
+		}
 		await takeScreenshot(page, config.artifactsDir, options.screenshotName);
 	}
 
@@ -702,6 +736,8 @@ module.exports = {
 	getOptionsUrl,
 	launchExtensionContext,
 	saveOptions,
+	selectAppearanceEditor,
+	selectSettingsSection,
 	takeScreenshot,
 	waitFor,
 	waitForText,
