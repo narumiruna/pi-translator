@@ -1,5 +1,11 @@
 # pi-translator
 
+## 0.3.0
+
+### Minor Changes
+
+- ca69245: Add an experimental Ladybird build with module background scripts.
+
 ## 0.2.0
 
 ### Minor Changes
