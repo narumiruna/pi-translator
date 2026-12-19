@@ -46,6 +46,17 @@ See the [privacy policy](PRIVACY.md) for how Pi Translator processes translation
 4. Click **Load unpacked** and select `dist/chrome`
 5. Open the extension's **Details → Extension options** to select and authenticate a provider before use
 
+### Ladybird (experimental)
+
+Use a Ladybird build that supports `--load-extension` and Manifest V3 background scripts.
+Ladybird runs the background module in a page, so the Chrome service worker manifest cannot load directly.
+Browser compatibility is still unverified.
+
+1. Run `npm ci` and `npm run build:ladybird` from the repository root.
+2. Close Ladybird to release the current profile.
+3. Run `Ladybird --load-extension "$PWD/dist/ladybird"` with the path to your Ladybird executable.
+4. Open the extension options, configure a provider, and test translation on an ordinary web page.
+
 ## Configuration
 
 Open **Extension options → Translation** to set the target language, choose a provider and model, and test the connection.
