@@ -26,6 +26,7 @@
 		"preview": "EXTENSION_TELEMETRY_DISABLED=1 extension preview --browser=chrome",
 		"pack": "npm run verify:version && EXTENSION_TELEMETRY_DISABLED=1 extension build --browser=chrome --zip && node scripts/verify-build.mjs",
 		"zip": "npm run pack",
+		"build:ladybird": "npm run build && node scripts/build-ladybird.mjs",
 		"build:firefox": "EXTENSION_TELEMETRY_DISABLED=1 extension build --browser=firefox",
 		"verify:build": "node scripts/verify-build.mjs"
 	},
