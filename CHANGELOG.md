@@ -1,5 +1,11 @@
 # pi-translator
 
+## 0.3.0
+
+### Minor Changes
+
+- [#82](https://github.com/narumiruna/pi-translator/pull/82) [`ca69245`](https://github.com/narumiruna/pi-translator/commit/ca6924536abcf6a703eb8c444219db4f2a8d9fd5) Thanks [@narumiruna](https://github.com/narumiruna)! - Add an experimental Ladybird build with module background scripts.
+
 ## 0.2.0
 
 ### Minor Changes
