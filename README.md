@@ -40,6 +40,11 @@ See the [privacy policy](PRIVACY.md) for how Pi Translator processes translation
 
 ## Installation
 
+Open [Pi Translator in the Chrome Web Store](https://chromewebstore.google.com/detail/pi-translator/eaohebjfpecmhfnfchihjdnnlogkgcpe) and select **Add to Chrome**.
+Then [configure your translation provider](#configuration).
+
+### Chrome (local build)
+
 1. Open `chrome://extensions/`
 2. Enable **Developer mode**
 3. Run `npm run build`
