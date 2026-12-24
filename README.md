@@ -205,7 +205,9 @@ Do not load the repository root because source modules are not the store artifac
 
 Run `npm run changeset` and commit the generated file with each user-visible change.
 The release workflow opens a version pull request, then builds a verified Chrome ZIP, pushes a `v<version>` Git tag, and creates a GitHub Release after that pull request is merged.
-See [Release procedure](docs/RELEASING.md) for permissions and recovery.
+A separate job submits the new release ZIP to the Chrome Web Store for review and publication after approval.
+To submit an existing release without rebuilding it, run **Actions → Release** on `main` with `store_tag` set to its tag.
+See the [release procedure](docs/RELEASING.md) for setup, verification, and recovery.
 
 ## Notes
 
