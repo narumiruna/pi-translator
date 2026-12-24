@@ -1,5 +1,11 @@
 # pi-translator
 
+## 0.3.1
+
+### Patch Changes
+
+- [#86](https://github.com/narumiruna/pi-translator/pull/86) [`276c57c`](https://github.com/narumiruna/pi-translator/commit/276c57c0a60da86460cc6d30b6a07eb19891d0be) Thanks [@narumiruna](https://github.com/narumiruna)! - Add the missing Chrome Web Store link to the installation instructions so you can install Pi Translator without Developer mode.
+
 ## 0.3.0
 
 ### Minor Changes
