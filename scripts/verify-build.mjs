@@ -22,6 +22,7 @@ const nodeBuiltinModules = new Set(
 	builtinModules.map((moduleName) => moduleName.replace(/^node:/u, "")),
 );
 const forbiddenPathPatterns = [
+	/^scripts\//u,
 	/(^|\/)node_modules\//u,
 	/(^|\/)test(s)?\//u,
 	/(^|\/)src\//u,

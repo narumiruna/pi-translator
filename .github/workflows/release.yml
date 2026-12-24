@@ -5,6 +5,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      store_tag:
+        description: Submit an existing GitHub Release to the Chrome Web Store only (for example, v0.3.0). Leave blank for a normal release.
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -15,7 +20,9 @@ concurrency:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.store_tag
+    outputs:
+      release_tag: ${{ steps.published.outputs.tag }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -23,12 +30,13 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           cache: npm
@@ -36,9 +44,14 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Use GitHub CLI for authenticated Git pushes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh auth setup-git --hostname github.com
+
       - name: Create version pull request
         id: changesets
-        uses: changesets/action@v1
+        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
         with:
           version: npm run version
           title: "chore(release): version extension"
@@ -71,10 +84,12 @@ jobs:
           if grep -Fxq "$tag"$'\ttrue' <<< "$releases"; then
             draft=true
           fi
-          echo "draft=$draft" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "asset=dist/pi-translator-$version-chrome.zip" >> "$GITHUB_OUTPUT"
-          echo "publish=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "draft=$draft"
+            echo "tag=$tag"
+            echo "asset=dist/pi-translator-$version-chrome.zip"
+            echo "publish=true"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Run checks
         if: steps.state.outputs.publish == 'true'
@@ -92,7 +107,7 @@ jobs:
 
       - name: Upload Chrome ZIP
         if: steps.state.outputs.publish == 'true'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: pi-translator-${{ steps.state.outputs.tag }}-chrome
           path: ${{ steps.state.outputs.asset }}
@@ -101,6 +116,7 @@ jobs:
       - name: Push Git tag
         if: steps.state.outputs.publish == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.state.outputs.tag }}
         run: |
           set -euo pipefail
@@ -110,6 +126,7 @@ jobs:
           git push origin "refs/tags/$TAG"
 
       - name: Create GitHub Release
+        id: published
         if: steps.state.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -123,3 +140,69 @@ jobs:
           fi
           gh release upload "$TAG" "$ASSET" --clobber
           gh release edit "$TAG" --draft=false
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: Submit to Chrome Web Store for review
+    needs: release
+    if: >-
+      !cancelled() &&
+      github.repository == 'narumiruna/pi-translator' &&
+      github.ref == 'refs/heads/main' &&
+      ((needs.release.result == 'success' && needs.release.outputs.release_tag != '') ||
+       (github.event_name == 'workflow_dispatch' && needs.release.result == 'skipped' && inputs.store_tag != ''))
+    runs-on: ubuntu-latest
+    environment: chrome-web-store
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RELEASE_TAG: ${{ needs.release.outputs.release_tag || inputs.store_tag }}
+      CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+      CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: ">=22.18 <23"
+          package-manager-cache: false
+
+      - name: Download and verify the release ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          CWS_SERVICE_ACCOUNT: ${{ vars.CWS_SERVICE_ACCOUNT }}
+        shell: bash
+        run: |
+          node scripts/download-chrome-release.mjs "$RELEASE_TAG" "$RUNNER_TEMP/extension.zip" | tee -a "$GITHUB_STEP_SUMMARY"
+          : "${GCP_WIF_PROVIDER:?Set the GCP_WIF_PROVIDER Actions variable.}"
+          : "${CWS_SERVICE_ACCOUNT:?Set the CWS_SERVICE_ACCOUNT Actions variable.}"
+          : "${CWS_PUBLISHER_ID:?Set the CWS_PUBLISHER_ID Actions variable.}"
+          : "${CWS_EXTENSION_ID:?Set the CWS_EXTENSION_ID Actions variable.}"
+
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 600s
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+          export_environment_variables: false
+
+      - name: Upload and submit for review
+        env:
+          CWS_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        shell: bash
+        run: node scripts/submit-chrome-web-store.mjs "$RELEASE_TAG" "$RUNNER_TEMP/extension.zip" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Report unconfirmed submission
+        if: failure()
+        run: echo 'Submission not confirmed. Check the Developer Dashboard before retrying.' >> "$GITHUB_STEP_SUMMARY"
