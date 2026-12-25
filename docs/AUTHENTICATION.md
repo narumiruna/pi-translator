@@ -4,10 +4,14 @@ Pi Translator uses `@earendil-works/pi-ai` for provider catalogs, model metadata
 
 ## Supported provider boundary
 
-The browser build registers all 40 browser-compatible built-in `pi-ai` providers and their text/chat models, plus **Custom OpenAI-compatible**. The bundled catalog currently contains more than 1,200 models and follows the installed `pi-ai` version.
+The browser build registers all 41 browser-compatible built-in `pi-ai` providers and their text/chat models, plus **Custom OpenAI-compatible**.
+The bundled catalog contains more than 1,500 models and follows the installed `pi-ai` version.
 
 - Every listed provider except OpenAI Codex exposes its browser-safe `pi-ai` API-key flow.
 - Anthropic, GitHub Copilot, Kimi For Coding, OpenAI Codex, OpenRouter, Radius, and xAI also expose account OAuth.
+- **OpenAI** keeps the exact model ID for saved `gpt-5`, `gpt-5-mini`, `gpt-5-nano`, `gpt-5-pro`, `o3`, and `o3-pro` selections that are no longer in the catalog.
+  When Settings opens, it shows only the saved model from this list.
+  If OpenAI no longer accepts it, select another model and save the change.
 - **OpenAI Codex** supports ChatGPT Plus/Pro account sign-in instead of an API-key flow.
 - **Meta** exposes API-key authentication only; its account OAuth flow is not implemented in the browser runtime.
 - **Radius** loads its model catalog after a Radius API key or account credential is saved.

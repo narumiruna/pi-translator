@@ -996,6 +996,34 @@ async function expectQuotaRegression(page) {
 	}
 }
 
+async function expectSavedOpenAIModel(page) {
+	const original = await page.evaluate(
+		async () => (await chrome.storage.sync.get("settings")).settings,
+	);
+	try {
+		await page.evaluate((settings) => chrome.storage.sync.set({ settings }), {
+			...original,
+			provider: "openai",
+			model: "gpt-5-mini",
+			thinkingLevel: "minimal",
+		});
+		await page.reload({ waitUntil: "domcontentloaded" });
+		await waitForTestReady(page);
+		assert.equal(await page.locator("#model-value").inputValue(), "gpt-5-mini");
+		assert.match(await page.locator("#model").inputValue(), /GPT-5 Mini/u);
+		assert.equal(await page.locator("#thinking-level").inputValue(), "minimal");
+		assert.match(
+			await page.locator("#permission-status").textContent(),
+			/api\.openai\.com/u,
+		);
+	} finally {
+		await page.evaluate(
+			(settings) => chrome.storage.sync.set({ settings }),
+			original,
+		);
+	}
+}
+
 async function expectAuthenticationRegression(context, optionsUrl, config) {
 	const page = await context.newPage();
 	try {
@@ -1168,6 +1196,9 @@ async function main() {
 		try {
 			await quotaPage.goto(optionsUrl, { waitUntil: "domcontentloaded" });
 			await waitForTestReady(quotaPage);
+			await expectSavedOpenAIModel(quotaPage);
+			await quotaPage.reload({ waitUntil: "domcontentloaded" });
+			await waitForTestReady(quotaPage);
 			await expectQuotaRegression(quotaPage);
 		} catch (error) {
 			regressions.push(error);
@@ -1186,7 +1217,7 @@ async function main() {
 		assert.deepEqual(
 			regressions.map((error) => error.message),
 			[],
-			"Options quota and keyboard regressions must pass.",
+			"Saved model, quota, and keyboard regressions must pass.",
 		);
 
 		const page = await runState.context.newPage();
@@ -1297,7 +1328,11 @@ async function main() {
 			["default", "off", "low", "medium", "high", "xhigh"],
 		);
 		await thinkingLevel.selectOption("xhigh");
-		await chooseThinkingModel("gpt-5-mini");
+		assert.equal(
+			await page.locator('#model-value option[value="gpt-5-mini"]').count(),
+			0,
+		);
+		await chooseThinkingModel("gpt-5.1");
 		assert.equal(await concurrency.inputValue(), "7");
 		assert.equal(await thinkingLevel.inputValue(), "xhigh");
 		assert.equal(

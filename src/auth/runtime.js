@@ -12,6 +12,7 @@ import {
 import { getBrowserOAuthOrigins } from "./browser-oauth.js";
 import { OPENAI_PROVIDER_ID } from "./codex-oauth.js";
 import { ChromeCredentialStore } from "./credential-store.js";
+import { getLegacyOpenAIModel } from "./legacy-openai-models.js";
 import {
 	CUSTOM_PROVIDER_ID,
 	createBrowserProviders,
@@ -204,7 +205,15 @@ class ProviderRuntime {
 	async getCatalog(settings) {
 		await this.initialize();
 		this.configureCustom(settings);
-		return this.models.getProviders().map(summarizeProvider);
+		const catalog = this.models.getProviders().map(summarizeProvider);
+		const legacy = getLegacyOpenAIModel(settings);
+		if (!legacy) return catalog;
+
+		const models = catalog.find((item) => item.id === legacy.provider)?.models;
+		if (models && !models.some((model) => model.id === legacy.id)) {
+			models.push(summarizeModel(legacy));
+		}
+		return catalog;
 	}
 
 	async getAuthStatus(providerId) {
@@ -278,7 +287,9 @@ class ProviderRuntime {
 		await waitForAbortable(this.initialize(), signal);
 		signal?.throwIfAborted();
 		this.configureCustom(settings);
-		const model = this.models.getModel(settings.provider, settings.model);
+		const model =
+			this.models.getModel(settings.provider, settings.model) ??
+			getLegacyOpenAIModel(settings);
 		if (!model) {
 			throw new Error(
 				`Selected model is unavailable: ${settings.provider}/${settings.model}.`,
