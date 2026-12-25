@@ -3,4 +3,5 @@
 ---
 
 Refresh the model catalog and preserve saved OpenAI GPT-5 and o3 model IDs.
-If OpenAI no longer accepts your model, choose another one in Settings.
+Changing credentials no longer replaces an unavailable model automatically.
+If your provider no longer accepts a model, choose another one in Settings.

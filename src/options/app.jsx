@@ -183,6 +183,16 @@ function OptionsApp() {
 		}
 	}
 
+	function validateDraft() {
+		const provider = catalog.find((item) => item.id === draft.provider);
+		const hasModel =
+			draft.provider === Settings.CUSTOM_PROVIDER ||
+			provider?.models.some((model) => model.id === draft.model);
+		return Settings.validateSettings(
+			hasModel ? draft : { ...draft, model: "" },
+		);
+	}
+
 	function showValidationErrors(validation) {
 		const ids = getInvalidFieldIds(validation.invalidFields);
 		setInvalidFields(new Set(ids));
@@ -417,7 +427,8 @@ function OptionsApp() {
 				onEvent: handleAuthEvent,
 				onPrompt: promptForCredential,
 			});
-			const providers = await optionsApi.getCatalog(draftRef.current);
+			// Discard must still be able to restore the saved model after a catalog refresh.
+			const providers = await optionsApi.getCatalog(savedSettings);
 			const refreshedProvider = providers.find(
 				(item) => item.id === providerId,
 			);
@@ -425,7 +436,8 @@ function OptionsApp() {
 			setDraft((current) => {
 				if (
 					current.provider !== providerId ||
-					refreshedProvider?.models.some((model) => model.id === current.model)
+					current.model ||
+					providerId === Settings.CUSTOM_PROVIDER
 				) {
 					return current;
 				}
@@ -541,7 +553,7 @@ function OptionsApp() {
 		setBanner(null);
 
 		try {
-			const validation = Settings.validateSettings(draft);
+			const validation = validateDraft();
 
 			if (!validation.isValid) {
 				showValidationErrors(validation);
@@ -584,7 +596,7 @@ function OptionsApp() {
 		});
 
 		try {
-			const validation = Settings.validateSettings(draft);
+			const validation = validateDraft();
 
 			if (!validation.isValid) {
 				showValidationErrors(validation);

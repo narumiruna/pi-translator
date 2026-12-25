@@ -82,6 +82,11 @@ Headless runs and headed runs outside WSLg keep their original launch options.
 37. Switch to a model that does not support the saved level and confirm it is marked unavailable, the description explains the fallback, and switching back preserves the preference; choose **Default** to restore existing behavior
 38. Under **Custom OpenAI-compatible**, confirm levels stop at **High**; with a compatible mock endpoint, test **Default**, **Off**, and **High** and confirm requests omit reasoning, send `none`, and send `high`, respectively
 39. Translate the same source after changing Thinking Level and confirm neither page nor PDF cache reuses results from the previous level
+40. Run `just e2e-options` to check the saved model after authentication in a temporary profile.
+    - With OpenAI `gpt-5-mini` saved, select another model, change the API key, and discard the draft.
+      Confirm that **Model** and **Thinking Level** return to the saved values.
+    - With a model missing from the provider catalog, change the API key.
+      Confirm that no replacement is selected and **Test Connection** requires a model.
 
 ### Shared translation request limit
 

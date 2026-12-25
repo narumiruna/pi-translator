@@ -32,6 +32,8 @@ Amazon Bedrock is intentionally excluded because its adapter requires the Node-o
 
 Credentials and permission grants take effect separately from the settings draft.
 **Discard** does not remove them.
+Changing credentials does not replace an unavailable model with the first model in the catalog.
+If the saved model is unavailable, select a replacement before testing the connection or saving changes.
 
 The authentication dialog is the only place a new secret is entered.
 Its prompt receives focus, Tab and Shift+Tab stay inside the dialog, and Escape cancels the operation.

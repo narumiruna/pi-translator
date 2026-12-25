@@ -996,10 +996,33 @@ async function expectQuotaRegression(page) {
 	}
 }
 
-async function expectSavedOpenAIModel(page) {
-	const original = await page.evaluate(
-		async () => (await chrome.storage.sync.get("settings")).settings,
+async function configureMockKey(page) {
+	await page
+		.getByRole("button", { name: /^(Configure|Change) authentication$/u })
+		.click();
+	const dialog = page.getByRole("dialog");
+	await dialog.locator('input[type="password"]').fill("mock-api-key");
+	await dialog.getByRole("button", { name: "Continue" }).click();
+	await dialog.waitFor({ state: "hidden" });
+	assert.match(
+		await page.locator("#form-status").textContent(),
+		/authentication saved/u,
 	);
+}
+
+async function removeMockKey(page) {
+	await page.getByRole("button", { name: "Remove credential" }).click();
+	await page
+		.getByRole("button", { name: "Configure authentication" })
+		.waitFor();
+}
+
+async function expectSavedModelsAfterAuthentication(page) {
+	const readSettings = () =>
+		page.evaluate(
+			async () => (await chrome.storage.sync.get("settings")).settings,
+		);
+	const original = await readSettings();
 	try {
 		await page.evaluate((settings) => chrome.storage.sync.set({ settings }), {
 			...original,
@@ -1016,6 +1039,53 @@ async function expectSavedOpenAIModel(page) {
 			await page.locator("#permission-status").textContent(),
 			/api\.openai\.com/u,
 		);
+
+		const model = page.locator("#model");
+		await model.click();
+		await model.fill("gpt-5.2");
+		await page.getByRole("option", { name: /— gpt-5\.2$/u }).click();
+		await configureMockKey(page);
+		assert.equal(await page.locator("#model-value").inputValue(), "gpt-5.2");
+		await page.locator("#discard-button").click();
+		await page.getByRole("button", { name: "Discard changes" }).click();
+		await page.getByRole("dialog").waitFor({ state: "hidden" });
+		await waitFor(async () => /GPT-5 Mini/u.test(await model.inputValue()), {
+			timeoutMessage: "Discard did not restore the saved GPT-5 Mini selection.",
+		});
+		assert.equal(await page.locator("#thinking-level").inputValue(), "minimal");
+		assert.equal(await page.locator("#thinking-level").isEnabled(), true);
+		await removeMockKey(page);
+
+		await page.evaluate((settings) => chrome.storage.sync.set({ settings }), {
+			...original,
+			provider: "meta",
+			model: "muse-spark-1.2-contributor",
+		});
+		await page.reload({ waitUntil: "domcontentloaded" });
+		await waitForTestReady(page);
+		await configureMockKey(page);
+		assert.equal(await model.inputValue(), "");
+		assert.match(
+			await page.locator("#permission-status").textContent(),
+			/Selected model is unavailable: meta\/muse-spark-1\.2-contributor/u,
+		);
+		await page.locator("#test-button").click();
+		await waitForStatus(
+			page,
+			/Validation failed/u,
+			"Missing model was accepted.",
+		);
+		assert.equal(await model.getAttribute("aria-invalid"), "true");
+		assert.equal((await readSettings()).model, "muse-spark-1.2-contributor");
+		await model.click();
+		await page.locator("#model-options [role='option']").first().click();
+		const replacement = await page.locator("#model-value").inputValue();
+		assert.ok(replacement);
+		await page.locator("#save-button").click();
+		await waitFor(async () => (await readSettings()).model === replacement, {
+			timeoutMessage: "Explicit model replacement did not persist.",
+		});
+		await removeMockKey(page);
 	} finally {
 		await page.evaluate(
 			(settings) => chrome.storage.sync.set({ settings }),
@@ -1196,7 +1266,7 @@ async function main() {
 		try {
 			await quotaPage.goto(optionsUrl, { waitUntil: "domcontentloaded" });
 			await waitForTestReady(quotaPage);
-			await expectSavedOpenAIModel(quotaPage);
+			await expectSavedModelsAfterAuthentication(quotaPage);
 			await quotaPage.reload({ waitUntil: "domcontentloaded" });
 			await waitForTestReady(quotaPage);
 			await expectQuotaRegression(quotaPage);
