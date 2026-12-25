@@ -293,7 +293,10 @@ function OptionsApp() {
 		setTestState(null);
 		setBanner(null);
 		const provider = catalog.find((item) => item.id === providerId);
-		setInvalidFields((current) => clearEditedFieldError(current, "provider"));
+		setInvalidFields((current) => {
+			const remaining = clearEditedFieldError(current, "provider");
+			return clearEditedFieldError(remaining, "model");
+		});
 		setDraft((current) => {
 			const next = updateDraftField(current, "provider", providerId);
 			if (providerId !== Settings.CUSTOM_PROVIDER) {

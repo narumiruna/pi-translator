@@ -88,6 +88,7 @@ Headless runs and headed runs outside WSLg keep their original launch options.
       Save a replacement and confirm `gpt-5-mini` leaves the list without a reload.
     - With a model missing from the provider catalog, change the API key.
       Confirm that no replacement is selected and **Test Connection** requires a model.
+      Switch providers and confirm the new valid model does not retain the error.
 
 ### Shared translation request limit
 

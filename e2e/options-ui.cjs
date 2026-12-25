@@ -1093,6 +1093,21 @@ async function expectSavedModelsAfterAuthentication(page) {
 		);
 		assert.equal(await model.getAttribute("aria-invalid"), "true");
 		assert.equal((await readSettings()).model, "muse-spark-1.2-contributor");
+
+		const provider = page.locator("#provider");
+		await provider.click();
+		await provider.fill("openai");
+		await page.getByRole("option", { name: /^OpenAI \(/u }).click();
+		await waitFor(async () => Boolean(await model.inputValue()), {
+			timeoutMessage: "Switching providers did not select a model.",
+		});
+		assert.equal(await model.getAttribute("aria-invalid"), null);
+		await page.locator("#discard-button").click();
+		await page.getByRole("button", { name: "Discard changes" }).click();
+		await page.getByRole("dialog").waitFor({ state: "hidden" });
+		await waitFor(async () => (await model.inputValue()) === "", {
+			timeoutMessage: "Discard did not return to the unavailable Meta model.",
+		});
 		await model.click();
 		await page.locator("#model-options [role='option']").first().click();
 		const replacement = await page.locator("#model-value").inputValue();
