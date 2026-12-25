@@ -1,6 +1,6 @@
 # Chrome Web Store listing — Pi Translator
 
-Last updated: 2026-12-24
+Last updated: 2026-12-25
 
 ## Store listing
 
@@ -19,6 +19,7 @@ Read translated text beside the original pages of a PDF with selectable text.
 On YouTube, show translated captions alone or with the original captions.
 
 Choose a target language and connect your provider in the extension settings before translating.
+Set how many translation requests can run at once across tabs for each provider.
 Text you translate goes to that provider.
 PDF files and passwords stay in your browser.
 
@@ -28,6 +29,7 @@ Use [the 128 × 128 icon](icons/icon-128.png).
 Before submission, check that the dashboard has a current 1280 × 800 or 640 × 400 screenshot of bilingual page translation.
 Use sample text and omit credentials and private information.
 Check any settings screenshots against the current task sidebar and selection styles.
+Refresh the Translation screenshot to show **Max concurrent requests** under **Thinking Level**.
 
 ## Permissions justification
 
@@ -48,7 +50,7 @@ Confirm the dashboard disclosures against the [public privacy policy](https://gi
 - Personal communications and website content: the provider receives requested text, which can contain private messages, and translation instructions.
 - Web history and user activity: the extension checks the current URL, temporarily stores remote PDF details, and uses YouTube playback information for captions.
   It does not keep a general browsing history.
-- Chrome Sync can transfer settings through the user's Google account, but not provider credentials.
+- Chrome Sync can transfer settings, including provider IDs and custom request limits, through the user's Google account, but not provider credentials.
   PDF translations can remain in a local cache.
 
 Confirm that data is not sold, used for unrelated purposes, or used for creditworthiness or lending decisions.
@@ -62,6 +64,7 @@ Use [GitHub Issues](https://github.com/narumiruna/pi-translator/issues) for supp
 
 | Version | Date | Evidence |
 | --- | --- | --- |
+| Unreleased | 2026-12-25 | Add a shared translation request limit for each provider, with no new permissions. |
 | 0.3.0 | 2026-12-24 | [GitHub Release](https://github.com/narumiruna/pi-translator/releases/tag/v0.3.0); store submission not confirmed. |
 | 0.1.6 | 2026-12-07 | Version and update date shown on the public listing on 2026-12-24. |
 

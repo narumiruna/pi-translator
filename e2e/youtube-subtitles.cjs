@@ -14,7 +14,9 @@ const {
 } = require("./lib/extension-test-helpers.cjs");
 
 const {
+	createWorkerStopper,
 	getExtensionWorker,
+	observeContentMessages,
 	routeYoutubeFixture,
 } = require("./lib/youtube-fixture.cjs");
 const { runYoutubeRecoveryCases } = require("./lib/youtube-recovery.cjs");
@@ -331,6 +333,136 @@ async function installCaptionTrackMetadata(page, options = {}) {
 	);
 }
 
+async function runYoutubeConcurrencyCases(
+	{ context, extensionId },
+	mockApiServer,
+) {
+	async function setLimit(limit) {
+		await getExtensionWorker(context, extensionId).evaluate(async (value) => {
+			const { settings } = await chrome.storage.sync.get("settings");
+			if (value === null) delete settings.providerConcurrency;
+			else settings.providerConcurrency = { "openai-compatible": value };
+			await chrome.storage.sync.set({ settings });
+		}, limit);
+	}
+
+	async function runCase(limit, expectedPeak) {
+		await setLimit(limit);
+		const pages = [];
+		const sessions = [];
+		let stopper;
+		try {
+			for (const tab of [0, 1]) {
+				const page = await context.newPage();
+				pages.push(page);
+				const key = `recovery-limit-${limit}-${tab}`;
+				await page.goto(`https://www.youtube.com/watch?v=${key}`, {
+					waitUntil: "domcontentloaded",
+				});
+				await installCaptionTrackMetadata(page, { timedTrack: false });
+				const control = page.locator("[data-ot-youtube-control]");
+				await control.waitFor();
+				const observer = await observeContentMessages(
+					context,
+					page,
+					extensionId,
+				);
+				const caption = `Baseline ${key} ${Date.now()}.`;
+				await installCaptionFixture(page, caption);
+				let checkRestart;
+				if (limit === 2 && tab === 0) {
+					stopper = await createWorkerStopper(context, page, extensionId);
+					checkRestart = await stopper.stop();
+				}
+				await control.click();
+				await checkRestart?.();
+				await waitForCaptionTranslation(page, caption);
+				const sessionId = await waitFor(
+					async () =>
+						(await observer.messages()).find(
+							(entry) =>
+								entry.message.type === "start-youtube-subtitle-translation",
+						)?.response?.sessionId,
+				);
+				// Four eight-cue batches per tab: neither tab alone can reach five.
+				const items = Array.from({ length: 32 }, (_, index) => ({
+					id: `${key}-${index}`,
+					kind: "subtitle",
+					text: `Concurrent caption ${index} for ${key} ${Date.now()}.`,
+				}));
+				sessions.push({ observer, sessionId, items });
+			}
+
+			await waitFor(() => mockApiServer.getActiveResponseCount() === 0);
+			assert.ok(
+				mockApiServer.getMaxActiveResponseCount() < expectedPeak,
+				`An earlier workload already reached the expected peak ${expectedPeak}.`,
+			);
+			const start = mockApiServer.getResponseRequestCount();
+			mockApiServer.delayNextResponses(1500, expectedPeak);
+			await Promise.all(
+				sessions.map(async ({ observer, sessionId, items }) => {
+					const result = await observer.evaluate(
+						(payload) =>
+							chrome.runtime.sendMessage({
+								type: "queue-page-translation-items",
+								payload,
+							}),
+						{ sessionId, items },
+					);
+					assert.equal(result.sessionStatus, "active");
+					assert.equal(result.queued, items.length);
+				}),
+			);
+			await waitFor(
+				() =>
+					mockApiServer.getResponseRequestCount() >= start + 8 &&
+					mockApiServer.getActiveResponseCount() === 0,
+				{
+					timeoutMs: 25000,
+					timeoutMessage: `Both subtitle queues must drain at provider limit ${limit}.`,
+				},
+			);
+			const records = mockApiServer.getRequests().slice(start);
+			assert.equal(records.length, 8);
+			assert.ok(
+				records.every(
+					(record) =>
+						record.itemIds.length === 8 &&
+						!record.aborted &&
+						record.finishedAt !== null,
+				),
+			);
+			assert.deepEqual(
+				records.flatMap((record) => record.itemIds).sort(),
+				sessions.flatMap(({ items }) => items.map((item) => item.id)).sort(),
+			);
+			const peak = mockApiServer.getMaxActiveResponseCount();
+			assert.equal(
+				peak,
+				expectedPeak,
+				`Shared subtitle peak at provider limit ${limit}`,
+			);
+			console.log(
+				`YouTube provider limit ${limit}${stopper ? " after worker restart" : ""}: two tabs, ${records.length} requests, peak ${peak}, active 0.`,
+			);
+		} finally {
+			await stopper?.close();
+			for (const { observer } of sessions) await observer.close();
+			for (const page of pages) await page.close();
+		}
+	}
+
+	// The mock peak is cumulative. Run these cases first, in increasing
+	// order, and require a new peak in each isolated measurement window.
+	try {
+		await runCase(2, 2);
+		await runCase(10, 5);
+	} finally {
+		await setLimit(null);
+	}
+}
+
 async function clearStoredSettings(context, extensionId) {
 	const worker = getExtensionWorker(context, extensionId);
 
@@ -366,6 +498,8 @@ async function main() {
 		await saveOptions(runState.context, runState.extensionId, config, {
 			runConnectionTest: false,
 		});
+
+		await runYoutubeConcurrencyCases(runState, mockApiServer);
 
 		if (process.argv.includes("--fixture-only")) {
 			console.log(

@@ -4,6 +4,7 @@ import { test } from "vitest";
 import {
 	CUSTOM_PROVIDER,
 	createDefaultSystemPromptTemplate,
+	DEFAULT_PROVIDER_CONCURRENCY,
 	DEFAULT_SETTINGS,
 	DEFAULT_SYSTEM_PROMPT_TEMPLATE,
 	DEFAULT_USER_PROMPT_TEMPLATE,
@@ -11,10 +12,12 @@ import {
 	getSettings,
 	hasCompleteSettings,
 	lintPromptTemplates,
+	MAX_PROVIDER_CONCURRENCY,
 	migrateLegacyConnectionSettings,
 	migrateLegacyPromptSettings,
 	normalizeBaseUrl,
 	normalizeDisabledDomains,
+	normalizeProviderConcurrency,
 	normalizeSelectionPanelPositionMode,
 	normalizeShowTranslationDebugInfo,
 	normalizeThinkingLevel,
@@ -26,8 +29,8 @@ import {
 	YOUTUBE_SUBTITLE_DISPLAY_MODES,
 } from "../src/shared/settings.js";
 
-function createQuotaSettings(bytes, text = "x") {
-	const settings = validateSettings({}).settings;
+function createQuotaSettings(bytes, text = "x", overrides = {}) {
+	const settings = validateSettings(overrides).settings;
 	const baseBytes = Buffer.byteLength(STORAGE_KEY + JSON.stringify(settings));
 	const padding = bytes - baseBytes;
 	const textBytes = Buffer.byteLength(JSON.stringify(text).slice(1, -1));
@@ -58,6 +61,114 @@ test("page restore preferences fall back to defaults unless saved as booleans", 
 		}).settings;
 	assert.equal(showRestorePageMenu, false);
 	assert.equal(togglePageTranslationOnAction, true);
+});
+
+test("legacy, default and invalid concurrency settings need no extra sync space", () => {
+	assert.equal(DEFAULT_PROVIDER_CONCURRENCY, 5);
+	assert.equal(MAX_PROVIDER_CONCURRENCY, 10);
+	assert.equal(
+		Object.hasOwn(validateSettings({}).settings, "providerConcurrency"),
+		false,
+	);
+	for (const providerConcurrency of [
+		undefined,
+		null,
+		false,
+		2,
+		"2",
+		[1, 2],
+		{},
+		{ openai: 5 },
+		{ openai: "2", anthropic: 0, google: 11 },
+	]) {
+		assert.deepEqual(normalizeProviderConcurrency(providerConcurrency), {});
+		const result = validateSettings({ providerConcurrency });
+		assert.equal(result.isValid, true);
+		assert.equal(Object.hasOwn(result.settings, "providerConcurrency"), false);
+	}
+});
+
+test("provider concurrency keeps only non-default integer limits under safe provider IDs", () => {
+	const providerConcurrency = {
+		openai: 10,
+		"openai-compatible": 2,
+		"provider-2": 7,
+		anthropic: 1,
+		google: 5,
+		azure: 1.5,
+		mistral: "3",
+		deepseek: 0,
+		openrouter: 11,
+		xai: true,
+		meta: { apiKey: "not-a-credential" },
+		"": 2,
+		" openai ": 7,
+		"https://example.com/v1": 4,
+		"openai/gpt": 6,
+		["__proto__"]: 8,
+		constructor: 9,
+		prototype: 3,
+		toString: 4,
+	};
+	const expected = {
+		anthropic: 1,
+		openai: 10,
+		"openai-compatible": 2,
+		"provider-2": 7,
+	};
+	const result = validateSettings({ providerConcurrency });
+	assert.equal(result.isValid, true);
+	assert.deepEqual(result.settings.providerConcurrency, expected);
+	assert.deepEqual(
+		Object.keys(result.settings.providerConcurrency),
+		Object.keys(expected),
+	);
+	assert.deepEqual(normalizeProviderConcurrency(providerConcurrency), expected);
+	assert.deepEqual(
+		normalizeProviderConcurrency(Object.create({ openai: 2 })),
+		{},
+	);
+});
+
+test("sync quota counts normalized provider overrides and recovers all space on reset", async () => {
+	const originalChrome = global.chrome;
+	const writes = [];
+	global.chrome = {
+		storage: {
+			sync: {
+				get: async () => writes.at(-1),
+				set: async (item) => {
+					writes.push(structuredClone(item));
+				},
+			},
+		},
+	};
+	try {
+		const boundary = createQuotaSettings(8192, "漢", {
+			providerConcurrency: { openai: 2 },
+		});
+		const draft = {
+			...boundary,
+			providerConcurrency: { openai: 2, google: 5, anthropic: "4" },
+		};
+		assert.deepEqual(await saveSettings(draft), boundary);
+		assert.deepEqual(await getSettings(), boundary);
+		await assert.rejects(
+			saveSettings({
+				...draft,
+				systemPromptTemplate: `${draft.systemPromptTemplate}x`,
+			}),
+			/8193.*8192/u,
+		);
+		assert.deepEqual(writes, [{ [STORAGE_KEY]: boundary }]);
+
+		const full = createQuotaSettings(8192, "漢");
+		await saveSettings({ ...full, providerConcurrency: { openai: 5 } });
+		assert.deepEqual(writes[1], { [STORAGE_KEY]: full });
+		assert.deepEqual(await getSettings(), full);
+	} finally {
+		global.chrome = originalChrome;
+	}
 });
 
 test("settings quota counts the complete UTF-8 key and serialized item at 8192 bytes", () => {

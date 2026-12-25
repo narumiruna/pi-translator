@@ -7,7 +7,11 @@ import { Heading, Spinner, Text, TextField } from "@radix-ui/themes";
 import { Dialog } from "radix-ui";
 import { useEffect, useRef } from "react";
 
-import { BASIC_THINKING_LEVELS } from "../shared/settings.js";
+import {
+	BASIC_THINKING_LEVELS,
+	DEFAULT_PROVIDER_CONCURRENCY,
+	MAX_PROVIDER_CONCURRENCY,
+} from "../shared/settings.js";
 import { LivePreview, PreviewLink } from "./appearance-preview.jsx";
 import {
 	Button,
@@ -192,6 +196,7 @@ function SetupSection({
 	onProvider,
 	onRefreshCredential,
 	permission,
+	providerConcurrency,
 	testState,
 	testing,
 	saving,
@@ -345,6 +350,31 @@ function SetupSection({
 							{draft.thinkingLevel} (unavailable)
 						</option>
 					) : null}
+				</NativeSelect>
+				<NativeSelect
+					disabled={!provider}
+					id="provider-concurrency"
+					label="Max concurrent requests"
+					name="providerConcurrency"
+					note="Shared across tabs using this provider. Lower this if you hit rate limits."
+					onChange={(event) =>
+						onField(
+							["providerConcurrency", draft.provider],
+							Number(event.target.value),
+						)
+					}
+					value={providerConcurrency}
+				>
+					{Array.from({ length: MAX_PROVIDER_CONCURRENCY }, (_, index) => {
+						const limit = index + 1;
+						return (
+							<option key={limit} value={limit}>
+								{limit === DEFAULT_PROVIDER_CONCURRENCY
+									? `${limit} (default)`
+									: limit}
+							</option>
+						);
+					})}
 				</NativeSelect>
 
 				<div className="credential-panel">

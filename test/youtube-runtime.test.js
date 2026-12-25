@@ -220,6 +220,7 @@ test("YouTube runtime reports rate-aware progress, seeks, and rate changes", () 
 			sessionId: "session-1",
 			currentTimeMs: 15000,
 			playbackRate: 1.5,
+			paused: false,
 			reason: "progress",
 		}),
 	);
@@ -231,6 +232,7 @@ test("YouTube runtime reports rate-aware progress, seeks, and rate changes", () 
 			sessionId: "session-1",
 			currentTimeMs: 42000,
 			playbackRate: 1.5,
+			paused: false,
 			reason: "seek",
 		}),
 	);
@@ -242,9 +244,16 @@ test("YouTube runtime reports rate-aware progress, seeks, and rate changes", () 
 			sessionId: "session-1",
 			currentTimeMs: 42000,
 			playbackRate: 2,
+			paused: false,
 			reason: "ratechange",
 		}),
 	);
+	for (const type of ["waiting", "pause"]) {
+		listeners.get(type)();
+		assert.equal(sent.at(-1).payload.paused, true);
+		listeners.get("playing")();
+		assert.equal(sent.at(-1).payload.paused, false);
+	}
 	runtime.cleanupYoutubeRuntime();
 	assert.deepEqual([...listeners.keys()], []);
 });
@@ -774,7 +783,14 @@ test("video replacement rebinds once and removes all old playback listeners", ()
 	const replacement = f.replaceVideo();
 	f.runtime.bindYoutubePrefetchTracking();
 	assert.equal(original.listeners.size, 0);
-	assert.equal(replacement.listeners.size, 4);
+	assert.deepEqual([...replacement.listeners.keys()].sort(), [
+		"pause",
+		"playing",
+		"ratechange",
+		"seeking",
+		"timeupdate",
+		"waiting",
+	]);
 	assert.equal(f.sent.at(-1).payload.reason, "seek");
 	assert.ok(
 		f.pageState.youtubeDiagnostics.store

@@ -79,6 +79,7 @@ The options interface uses locally bundled React and Radix Themes, Colors, Icons
 | Authentication | API-key flow for browser-compatible providers; account OAuth for Anthropic, GitHub Copilot, Kimi For Coding, OpenAI Codex, OpenRouter, Radius, and xAI |
 | Model | A searchable text/chat model catalog for the selected provider; custom endpoints accept an exact model ID |
 | Thinking Level | Default preserves existing model behavior; choose a supported reasoning level from Off through Max. Custom endpoints expose basic levels through High and must support the selected effort. Higher levels may increase latency and cost. |
+| Max concurrent requests | Maximum simultaneous translation requests for the selected provider, from 1 to 10 (default: 5) |
 | Custom Base URL | Responses API root for **Custom OpenAI-compatible**, including `/v1` |
 | Target Language | Language to translate into (default: `Traditional Chinese (Taiwan)`) |
 | System Prompt Template | Stable translation rules; supports `{{targetLanguage}}`, `{{itemCount}}`, and `{{itemKind}}` |
@@ -89,6 +90,18 @@ The options interface uses locally bundled React and Radix Themes, Colors, Icons
 | Show “Restore original page” in the context menu | Show the right-click command to remove page translations and stop pending work (on by default) |
 | Toggle translation with the toolbar button | Click again to restore the original page, even while translation is in progress (off by default) |
 | Disabled Domains | One domain per line; translation is silently skipped on matching hostnames |
+
+In **Translation → Model connection**, lower **Max concurrent requests** if your provider reports rate limits.
+The default of five now applies across tabs in this Chrome profile, not separately to each page or PDF.
+For example, with a limit of three, a page using two slots leaves one for a PDF on the same provider.
+Models from the same provider share the limit, and all **Custom OpenAI-compatible** endpoints share one limit.
+Other providers have independent limits.
+
+**Save changes** updates the limit for queued work without cancelling active requests.
+**Test Connection** uses the saved limit for the provider being tested.
+Selected text and current captions get priority when a slot opens.
+Cached results do not use slots.
+This setting does not limit requests or tokens per minute.
 
 In **Appearance**, switch between **Page text** and **Selection panel** to edit each style independently.
 Choose **Preview** on a narrow screen to jump to the sample.
@@ -159,7 +172,8 @@ The reader never modifies the source PDF and does not export a translated PDF.
 The first captions after startup can remain native while the initial API batch finishes.
 Progressive auto-caption fragments use a translation only when they uniquely match the active timed cue; arbitrary fuzzy matching is never used.
 When timed captions are unavailable, each visible caption slot keeps one request active and coalesces further mutations to its latest text.
-Consecutive short cues share bounded requests, and total subtitle API concurrency stays at five or fewer.
+Consecutive short cues can share a request.
+Across tabs, subtitles use at most five requests per provider, or fewer if you set a lower limit.
 
 Clicking the in-player icon opens a diagnostic panel that records sanitized track discovery, prefetch availability, cache paths, fallback coalescing, API progress, and render outcomes.
 A temporary “captions not visible” error returns to active automatically when native captions appear.

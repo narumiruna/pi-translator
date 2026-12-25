@@ -19,6 +19,10 @@ const {
 	waitFor,
 } = require("./lib/extension-test-helpers.cjs");
 const {
+	checkSharedProviderConcurrency,
+	translateConcurrencyPage,
+} = require("./lib/provider-concurrency.cjs");
+const {
 	checkNvidiaNewsroomTranslation,
 	NVIDIA_NEWSROOM_ORIGIN,
 } = require("./lib/nvidia-newsroom-checks.cjs");
@@ -1479,6 +1483,19 @@ async function main() {
 			screenshotName: "options-smoke.png",
 		});
 		console.log("Options smoke passed.");
+
+		if (mockApiServer) {
+			await checkSharedProviderConcurrency(
+				runState,
+				mockApiServer,
+				"Two web tabs",
+				(first, second) =>
+					Promise.all([
+						translateConcurrencyPage(first, server.origin, 1),
+						translateConcurrencyPage(second, server.origin, 2),
+					]),
+			);
+		}
 
 		await runPageTranslationSmoke(
 			runState.context,

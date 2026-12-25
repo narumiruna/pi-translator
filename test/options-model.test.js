@@ -6,8 +6,10 @@ import {
 	clearEditedFieldError,
 	createOptionsDraft,
 	getConnectionErrorMessage,
+	getDraftProviderConcurrency,
 	getInvalidFieldIds,
 	isOptionsDraftDirty,
+	normalizeOptionsDraft,
 	resetAppearanceDraft,
 	updateDraftField,
 } from "../src/options/model.js";
@@ -77,6 +79,55 @@ test("thinking edits are isolated drafts and participate in dirty state", () => 
 		false,
 	);
 	assert.equal(createOptionsDraft(updated).thinkingLevel, "high");
+});
+
+test("concurrency drafts follow providers across model and endpoint changes", () => {
+	const saved = createOptionsDraft(createValidSettings());
+	let draft = saved;
+	function setLimit(limit) {
+		draft = updateDraftField(
+			draft,
+			["providerConcurrency", draft.provider],
+			limit,
+		);
+	}
+
+	assert.equal(getDraftProviderConcurrency(draft), 5);
+	setLimit(2);
+	assert.equal(isOptionsDraftDirty(draft, saved), true);
+	assert.equal(getDraftProviderConcurrency(saved), 5);
+	draft = updateDraftField(draft, "provider", Settings.CUSTOM_PROVIDER);
+	assert.equal(getDraftProviderConcurrency(draft), 5);
+	setLimit(7);
+	draft = updateDraftField(draft, "customBaseUrl", "https://example.com/v1");
+	assert.equal(getDraftProviderConcurrency(draft), 7);
+	draft = updateDraftField(draft, "provider", "openai");
+	assert.equal(getDraftProviderConcurrency(draft), 2);
+	draft = updateDraftField(draft, "model", "another-model");
+	assert.equal(getDraftProviderConcurrency(draft), 2);
+
+	const reloaded = createOptionsDraft(normalizeOptionsDraft(draft));
+	assert.deepEqual(reloaded.providerConcurrency, {
+		openai: 2,
+		"openai-compatible": 7,
+	});
+	draft = reloaded;
+	setLimit(5);
+	assert.deepEqual(normalizeOptionsDraft(draft).providerConcurrency, {
+		"openai-compatible": 7,
+	});
+	assert.equal(isOptionsDraftDirty(draft, reloaded), true);
+	assert.equal(getDraftProviderConcurrency(reloaded), 2);
+	draft = createOptionsDraft(draft);
+	setLimit(2);
+	assert.equal(isOptionsDraftDirty(draft, reloaded), false);
+	setLimit(5);
+	draft = updateDraftField(draft, "provider", Settings.CUSTOM_PROVIDER);
+	setLimit(5);
+	assert.equal(
+		Object.hasOwn(normalizeOptionsDraft(draft), "providerConcurrency"),
+		false,
+	);
 });
 
 test("page restore preferences are independent draft edits", () => {

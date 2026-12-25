@@ -11,6 +11,7 @@ import {
 	clearEditedFieldError,
 	createOptionsDraft,
 	getConnectionErrorMessage,
+	getDraftProviderConcurrency,
 	getInvalidFieldIds,
 	isOptionsDraftDirty,
 	resetAppearanceDraft,
@@ -717,6 +718,7 @@ function OptionsApp() {
 										onProvider={onProvider}
 										onRefreshCredential={handleRefreshCredential}
 										permission={permission}
+										providerConcurrency={getDraftProviderConcurrency(draft)}
 										testState={testState}
 										onTest={handleTestConnection}
 										testing={testing}

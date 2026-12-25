@@ -20,6 +20,10 @@ const {
 	takeScreenshot,
 	waitFor,
 } = require("./lib/extension-test-helpers.cjs");
+const {
+	checkSharedProviderConcurrency,
+	translateConcurrencyPage,
+} = require("./lib/provider-concurrency.cjs");
 
 const PDF_PATH = "/test/fixtures/pdf/two-column.pdf";
 const ENCRYPTED_PDF_PATH = path.join(
@@ -121,6 +125,42 @@ async function checkPageActivation(reader, pageNumber) {
 				);
 			}, pageNumber),
 		{ timeoutMessage: `Translation pane did not follow page ${pageNumber}.` },
+	);
+}
+
+async function translateConcurrencyPdf(reader, extensionId) {
+	await reader.goto(`chrome-extension://${extensionId}/sidebar/index.html`);
+	await waitFor(async () =>
+		/Choose the local PDF/.test(
+			await reader.locator("#document-status").textContent(),
+		),
+	);
+	const label = `Shared ${Date.now().toString(36)}`;
+	await reader.locator("#local-file").setInputFiles({
+		name: "shared.pdf",
+		mimeType: "application/pdf",
+		buffer: createPdfFixture({ label, pageCount: 1 }),
+	});
+	// The single page has a heading and eight paragraphs.
+	const blocks = reader.locator(".translation-block");
+	await waitFor(
+		async () =>
+			(await reader.locator("#document-status").textContent()) ===
+				"9 blocks translated" &&
+			(await reader
+				.locator('.translation-block[data-state="ready"]')
+				.count()) === 9,
+		{
+			timeoutMs: 30000,
+			timeoutMessage: "The shared provider did not finish the entire PDF.",
+		},
+	);
+	assert.equal(await blocks.count(), 9);
+	assert.ok(
+		(await blocks.allTextContents()).every((text) => text.includes(label)),
+	);
+	return blocks.evaluateAll((items) =>
+		items.map((item) => item.dataset.blockId),
 	);
 }
 
@@ -331,6 +371,16 @@ async function main() {
 			requiredGlobals: true,
 		});
 
+		await checkSharedProviderConcurrency(
+			runState,
+			mockApiServer,
+			"Web tab and PDF",
+			(page, reader) =>
+				Promise.all([
+					translateConcurrencyPage(page, server.origin, 1),
+					translateConcurrencyPdf(reader, runState.extensionId),
+				]),
+		);
 		await testNavigationAndCancellation(runState, config, mockApiServer);
 		await instrumentReaderCompletion(runState.context);
 		const sourcePage = await runState.context.newPage();

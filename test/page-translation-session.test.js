@@ -33,6 +33,37 @@ function nextTick() {
 	return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+test("a current cue can reach the provider queue while prefetch is waiting", async () => {
+	const calls = [];
+	const gate = Promise.withResolvers();
+	const queue = createPageTranslationQueue({
+		concurrency: 1,
+		batchSize: 1,
+		async processBatch({ items }) {
+			calls.push(items[0].id);
+			await gate.promise;
+		},
+	});
+	const { sessionId } = queue.create(1, {});
+	const items = ["future", "later", "current"].map((id) => ({
+		id,
+		cueId: id,
+		kind: "subtitle",
+	}));
+	queue.enqueue(1, sessionId, items, 0, { placement: "back" });
+	await nextTick();
+	assert.deepEqual(calls, ["future"]);
+	queue.enqueue(1, sessionId, items.slice(-1), 0, {
+		placement: "back",
+		isCurrentCue: (item) => item.cueId === "current",
+	});
+	await nextTick();
+	assert.deepEqual(calls, ["future", "current"]);
+	gate.resolve();
+	await nextTick();
+	assert.deepEqual(calls, ["future", "current", "later"]);
+});
+
 test("page translation queue batches work with bounded concurrency", async () => {
 	let active = 0;
 	let maxActive = 0;

@@ -184,6 +184,13 @@ test("PDF settings fingerprint separates provider and custom endpoint caches", a
 		userPromptTemplate: "{{sourcePayload}}",
 	};
 	const original = await createSettingsFingerprint(settings);
+	assert.equal(
+		await createSettingsFingerprint({
+			...settings,
+			providerConcurrency: { openai: 3 },
+		}),
+		original,
+	);
 	const otherProvider = await createSettingsFingerprint({
 		...settings,
 		provider: "anthropic",

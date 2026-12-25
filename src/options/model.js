@@ -27,6 +27,13 @@ function createOptionsDraft(input) {
 	return clone(Settings.validateSettings(input || {}).settings);
 }
 
+function getDraftProviderConcurrency(draft) {
+	const { provider, providerConcurrency } = draft;
+	return providerConcurrency && Object.hasOwn(providerConcurrency, provider)
+		? providerConcurrency[provider]
+		: Settings.DEFAULT_PROVIDER_CONCURRENCY;
+}
+
 function updateDraftField(draft, path, value) {
 	const keys = Array.isArray(path) ? path : [path];
 	const next = clone(draft);
@@ -160,6 +167,7 @@ export {
 	clearEditedFieldError,
 	createOptionsDraft,
 	getConnectionErrorMessage,
+	getDraftProviderConcurrency,
 	getInvalidFieldIds,
 	isOptionsDraftDirty,
 	normalizeOptionsDraft,

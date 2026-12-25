@@ -1,5 +1,7 @@
 import { createRequestAbortScope, waitForAbortable } from "../shared/abort.js";
+import { DEFAULT_PROVIDER_CONCURRENCY } from "../shared/settings.js";
 import { translateItemsProgressively } from "../translation/progressive.js";
+import { MAX_SUBTITLE_CONCURRENCY } from "../translation/provider-scheduler.js";
 import { getSelectionAnchor } from "./selection-anchor.js";
 import { createYoutubeCaptionPrefetch } from "./youtube-caption-prefetch.js";
 import {
@@ -7,7 +9,6 @@ import {
 	enableYoutubeCaptions,
 } from "./youtube-caption-runtime.js";
 
-const PAGE_TRANSLATION_CONCURRENCY = 5;
 const PAGE_TRANSLATION_BATCH_SIZE = 8;
 const SUBTITLE_DEADLINE_MS = 30_000;
 
@@ -68,6 +69,7 @@ export function createBackgroundController(options = {}) {
 	} = platform;
 	const youtubeStartups = new Map();
 	const pageStartups = new Map();
+	const tabSelections = new Map();
 	let selectionRequestSequence = 0;
 	function createSelectionRequestId() {
 		selectionRequestSequence += 1;
@@ -75,7 +77,15 @@ export function createBackgroundController(options = {}) {
 	}
 
 	const pageTranslationQueue = TranslationSession.createPageTranslationQueue({
-		concurrency: PAGE_TRANSLATION_CONCURRENCY,
+		concurrency: DEFAULT_PROVIDER_CONCURRENCY,
+		getConcurrency(session, item) {
+			const limit =
+				Api.getConcurrency?.(session.settings.provider) ??
+				DEFAULT_PROVIDER_CONCURRENCY;
+			return item.kind === "subtitle"
+				? Math.min(limit, MAX_SUBTITLE_CONCURRENCY)
+				: limit;
+		},
 		batchSize: PAGE_TRANSLATION_BATCH_SIZE,
 		getBatchSize: getPageTranslationQueueBatchSize,
 		processBatch: ({ tabId, frameId, sessionId, items }) =>
@@ -89,9 +99,11 @@ export function createBackgroundController(options = {}) {
 			});
 		},
 	});
+	Api?.onConcurrencyChange?.(pageTranslationQueue.refreshConcurrency);
 	const youtubeCaptionPrefetch = createYoutubeCaptionPrefetch({
-		enqueue: ({ tabId, frameId, sessionId, items, placement }) =>
+		enqueue: ({ tabId, frameId, sessionId, items, placement, isCurrentCue }) =>
 			queuePageTranslationItems(tabId, sessionId, items, frameId, {
+				isCurrentCue,
 				placement,
 			}),
 		fetch: options.fetch,
@@ -302,6 +314,8 @@ export function createBackgroundController(options = {}) {
 				settings: session.settings,
 				items: batchItems,
 				maximumConcurrency: 1,
+				sessionId,
+				isCurrentSubtitle: (item) => session.isCurrentCue?.(item),
 				signal,
 				isCurrent,
 				onTranslations: async (completedTranslations) => {
@@ -752,12 +766,44 @@ export function createBackgroundController(options = {}) {
 		return { sessionId: mainSessionId };
 	}
 
+	function cancelTabSelections(tabId) {
+		const requests = tabSelections.get(tabId);
+		tabSelections.delete(tabId);
+		for (const controller of requests ?? []) controller.abort();
+	}
+
 	async function translateSelection(
 		tabId,
 		selectionText,
 		frameId,
 		options = {},
 	) {
+		const requests = tabSelections.get(tabId) ?? new Set();
+		const controller = new AbortController();
+		requests.add(controller);
+		tabSelections.set(tabId, requests);
+		try {
+			// Register first so a reload can cancel a retry during worker startup.
+			if (options.ready) await options.ready;
+			controller.signal.throwIfAborted();
+			return await runSelection(
+				tabId,
+				selectionText,
+				frameId,
+				options,
+				controller.signal,
+			);
+		} catch (error) {
+			if (controller.signal.aborted) return { ok: false, stale: true };
+			throw error;
+		} finally {
+			requests.delete(controller);
+			if (!requests.size && tabSelections.get(tabId) === requests)
+				tabSelections.delete(tabId);
+		}
+	}
+
+	async function runSelection(tabId, selectionText, frameId, options, signal) {
 		logger?.info("selection-translation-start", { frameId, tabId });
 		if (!tabId) {
 			throw new Error("Missing tab id.");
@@ -770,7 +816,9 @@ export function createBackgroundController(options = {}) {
 		}
 
 		const settings = await loadSettingsOrOpenOptions();
+		signal.throwIfAborted();
 		const tab = await chrome.tabs.get(tabId);
+		signal.throwIfAborted();
 
 		if (tab && isDomainDisabled(tab.url, settings)) {
 			throw new Error(
@@ -786,7 +834,9 @@ export function createBackgroundController(options = {}) {
 			);
 		}
 
+		signal.throwIfAborted();
 		await ensureContentScript(tabId, frameId);
+		signal.throwIfAborted();
 		const selectionAnchor =
 			settings.selectionPanelPositionMode === "near-selection"
 				? options.selectionAnchor ||
@@ -799,6 +849,7 @@ export function createBackgroundController(options = {}) {
 					}))
 				: null;
 		const frameMessageOptions = getFrameMessageOptions(frameId);
+		signal.throwIfAborted();
 		const requestId = createSelectionRequestId();
 		const panelPayload = {
 			requestId,
@@ -821,7 +872,11 @@ export function createBackgroundController(options = {}) {
 				settings,
 				chunks: chunkPlan.chunks,
 				concurrency: 1,
+				sessionId: requestId,
+				signal,
+				useRequestDeadline: true,
 			});
+			signal.throwIfAborted();
 			const translations = Api.mergeRecursiveTranslations(
 				chunkPlan,
 				partialTranslations,
@@ -851,6 +906,7 @@ export function createBackgroundController(options = {}) {
 			});
 			return { ok: true, requestId };
 		} catch (error) {
+			signal.throwIfAborted();
 			const renderResult = await chrome.tabs.sendMessage(
 				tabId,
 				Messages.renderSelectionError({
@@ -1113,7 +1169,7 @@ export function createBackgroundController(options = {}) {
 		return { tab };
 	}
 
-	async function handleRuntimeMessage(message, sender) {
+	async function handleRuntimeMessage(message, sender, ready) {
 		if (!message || typeof message !== "object") {
 			return { ok: false };
 		}
@@ -1121,6 +1177,21 @@ export function createBackgroundController(options = {}) {
 		if (sender?.id !== chrome.runtime.id) {
 			return { ok: false, error: "Untrusted message sender." };
 		}
+
+		if (message.type === Messages.MESSAGE_TYPES.RETRY_SELECTION_TRANSLATION) {
+			if (!sender.tab?.id) {
+				throw new Error("Selection translation retry requires a browser tab.");
+			}
+
+			return translateSelection(
+				sender.tab.id,
+				message.payload?.sourceText,
+				sender.frameId,
+				{ ready, selectionAnchor: message.payload?.selectionAnchor },
+			);
+		}
+
+		if (ready) await ready;
 
 		if (
 			[
@@ -1318,6 +1389,7 @@ export function createBackgroundController(options = {}) {
 
 			const prefetch = await youtubeCaptionPrefetch.update({
 				currentTimeMs: message.payload?.currentTimeMs,
+				paused: message.payload?.paused,
 				playbackRate: message.payload?.playbackRate,
 				reason: message.payload?.reason,
 				sessionId: session?.sessionId,
@@ -1336,19 +1408,6 @@ export function createBackgroundController(options = {}) {
 			return sessionStatus === "active"
 				? { ...prefetch, sessionStatus }
 				: { available: false, queued: 0, sessionStatus };
-		}
-
-		if (message.type === Messages.MESSAGE_TYPES.RETRY_SELECTION_TRANSLATION) {
-			if (!sender.tab?.id) {
-				throw new Error("Selection translation retry requires a browser tab.");
-			}
-
-			return translateSelection(
-				sender.tab.id,
-				message.payload?.sourceText,
-				sender.frameId,
-				{ selectionAnchor: message.payload?.selectionAnchor },
-			);
 		}
 
 		if (message.type === Messages.MESSAGE_TYPES.TEST_CONNECTION) {
@@ -1373,6 +1432,7 @@ export function createBackgroundController(options = {}) {
 				settings: validation.settings,
 				items: [{ id: "sample", kind: "paragraph", text: "Hello world." }],
 				bypassCache: true,
+				useRequestDeadline: true,
 			});
 			return {
 				ok: true,
@@ -1408,6 +1468,7 @@ export function createBackgroundController(options = {}) {
 	}
 
 	return {
+		cancelTabSelections,
 		handleRuntimeMessage,
 		hasPageTranslation,
 		pageTranslationQueue,

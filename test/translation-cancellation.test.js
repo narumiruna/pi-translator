@@ -3,6 +3,7 @@ import { afterEach, test } from "vitest";
 
 import * as Api from "../src/translation/api.js";
 import { translateItemsProgressively } from "../src/translation/progressive.js";
+import { createProviderScheduler } from "../src/translation/provider-scheduler.js";
 import { InvalidTranslationResponseError } from "../src/translation/responses.js";
 
 const settings = {
@@ -55,6 +56,53 @@ function createRuntime(overrides = {}) {
 }
 
 afterEach(() => Api.clearTranslationCache());
+
+test("cancelling queued and active calls releases one slot even after a late result", async () => {
+	const scheduler = createProviderScheduler();
+	scheduler.setLimits({ openai: 1 });
+	const first = deferred();
+	const next = deferred();
+	const calls = [];
+	const api = Api.createTranslationApi(
+		createRuntime({
+			complete(_settings, { userPrompt }) {
+				const { id } = JSON.parse(userPrompt);
+				calls.push(id);
+				if (id === "a") return first.promise;
+				if (id === "c") return next.promise;
+				return {
+					text: JSON.stringify({ translations: [{ id, translation: "D" }] }),
+				};
+			},
+		}),
+		scheduler,
+	);
+	const controllers = ["a", "b", "c", "d"].map(() => new AbortController());
+	const pending = ["a", "b", "c", "d"].map((id, index) =>
+		api.requestTranslations({
+			settings: { ...settings, provider: "openai" },
+			items: [{ id, text: `Request ${id}` }],
+			signal: controllers[index].signal,
+		}),
+	);
+	const flush = () => new Promise((resolve) => setImmediate(resolve));
+	await flush();
+	assert.deepEqual(calls, ["a"]);
+	controllers[1].abort();
+	await assert.rejects(pending[1], { name: "AbortError" });
+	controllers[0].abort();
+	await assert.rejects(pending[0], { name: "AbortError" });
+	await flush();
+	first.resolve(response);
+	await flush();
+	assert.deepEqual(calls, ["a", "c"]);
+	next.resolve({
+		text: JSON.stringify({ translations: [{ id: "c", translation: "C" }] }),
+	});
+	await pending[2];
+	assert.deepEqual(await pending[3], [{ id: "d", translation: "D" }]);
+	assert.deepEqual(calls, ["a", "c", "d"]);
+});
 
 test("progressive setup rejection propagates before chunk collection", async () => {
 	const error = new Error("model setup failed");

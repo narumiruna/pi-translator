@@ -9,6 +9,7 @@ import * as Pdf from "../shared/pdf.js";
 import * as Settings from "../shared/settings.js";
 import * as TranslationSession from "../shared/translation-session.js";
 import * as Api from "../translation/api.js";
+import { createProviderScheduler } from "../translation/provider-scheduler.js";
 import { createAuthPortHandler } from "./auth-port.js";
 import { createBackgroundController } from "./controller.js";
 import { createPdfController } from "./pdf-controller.js";
@@ -16,9 +17,16 @@ import { createBackgroundPlatform } from "./platform.js";
 
 const logger = createLogger("background");
 const providerRuntime = new ProviderRuntime({ chrome, settingsApi: Settings });
-const runtimeReady = providerRuntime.initialize();
+const scheduler = createProviderScheduler();
+let limitsChanged = false;
+async function initializeRuntime() {
+	await providerRuntime.initialize();
+	const settings = await Settings.getSettings();
+	if (!limitsChanged) scheduler.setLimits(settings.providerConcurrency);
+}
+const runtimeReady = initializeRuntime();
 runtimeReady.catch(() => logger.error("runtime-initialization-failed"));
-const translationApi = Api.createTranslationApi(providerRuntime);
+const translationApi = Api.createTranslationApi(providerRuntime, scheduler);
 const handleAuthPort = createAuthPortHandler({
 	runtime: providerRuntime,
 	runtimeId: chrome.runtime.id,
@@ -34,6 +42,7 @@ const platform = createBackgroundPlatform({
 });
 const pdfController = createPdfController({
 	chrome,
+	ready: runtimeReady,
 	Api: translationApi,
 	Pdf,
 	logger,
@@ -146,6 +155,10 @@ chrome.runtime.onInstalled.addListener(setupContextMenus);
 chrome.runtime.onStartup.addListener(setupContextMenus);
 chrome.storage.onChanged.addListener((changes, area) => {
 	const settings = changes[Settings.STORAGE_KEY];
+	if (area === "sync" && settings) {
+		limitsChanged = true;
+		scheduler.setLimits(settings.newValue?.providerConcurrency);
+	}
 	if (
 		area === "sync" &&
 		settings?.oldValue?.showRestorePageMenu !==
@@ -193,6 +206,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 	if (changeInfo.status === "loading") {
 		actionRequests.delete(tabId);
 		pageDecisions.delete(tabId);
+		controller.cancelTabSelections(tabId);
 		controller.removePageTranslationState(tabId);
 		platform.setBadge(tabId, "");
 		logger.debug("tab-loading", { tabId });
@@ -202,6 +216,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 chrome.tabs.onRemoved.addListener((tabId) => {
 	actionRequests.delete(tabId);
 	pageDecisions.delete(tabId);
+	controller.cancelTabSelections(tabId);
 	controller.removePageTranslationState(tabId);
 	pdfController.removeSessionByTab(tabId);
 	logger.debug("tab-removed", { tabId });
@@ -227,8 +242,8 @@ chrome.permissions.onRemoved.addListener((permissions) => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-	runtimeReady
-		.then(() => controller.handleRuntimeMessage(message, sender))
+	controller
+		.handleRuntimeMessage(message, sender, runtimeReady)
 		.then((result) => sendResponse(result))
 		.catch((error) => {
 			logger.error("message-failed", {

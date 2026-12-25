@@ -1,4 +1,5 @@
-const DEFAULT_CONCURRENCY = 5;
+import { DEFAULT_PROVIDER_CONCURRENCY } from "./settings.js";
+
 const DEFAULT_BATCH_SIZE = 8;
 
 function createSessionId() {
@@ -22,7 +23,7 @@ function shouldKeepPageTranslationSession(extraction) {
 function createPageTranslationQueue(options = {}) {
 	const concurrency = normalizePositiveInteger(
 		options.concurrency,
-		DEFAULT_CONCURRENCY,
+		DEFAULT_PROVIDER_CONCURRENCY,
 	);
 	const batchSize = normalizePositiveInteger(
 		options.batchSize,
@@ -55,6 +56,7 @@ function createPageTranslationQueue(options = {}) {
 			sessionId: createSessionId(),
 			settings,
 			pendingItems: [],
+			isCurrentCue: null,
 			pendingIds: new Set(),
 			activeItems: new Map(),
 			latestPendingItems: new Map(),
@@ -153,6 +155,12 @@ function createPageTranslationQueue(options = {}) {
 		);
 	}
 
+	function refreshConcurrency() {
+		for (const session of sessions.values()) {
+			continueProcessing(session.tabId, session.sessionId, session.frameId);
+		}
+	}
+
 	function continueProcessing(tabId, sessionId, frameId) {
 		const session = get(tabId, sessionId, frameId);
 
@@ -160,10 +168,28 @@ function createPageTranslationQueue(options = {}) {
 			return;
 		}
 
-		while (
-			session.pendingItems.length > 0 &&
-			session.inFlightCount < concurrency
-		) {
+		if (session.isCurrentCue) {
+			const index = session.pendingItems.findIndex(session.isCurrentCue);
+			if (index > 0)
+				session.pendingItems.unshift(...session.pendingItems.splice(index, 1));
+		}
+		while (session.pendingItems.length > 0) {
+			const limit =
+				options.getConcurrency?.(session, session.pendingItems[0]) ??
+				concurrency;
+			if (session.inFlightCount >= limit) {
+				// Let the current caption compete for the next provider slot even
+				// when all local workers are waiting on speculative prefetch.
+				const first = session.pendingItems[0];
+				if (
+					first.kind !== "subtitle" ||
+					(first.cueId && !session.isCurrentCue?.(first)) ||
+					[...session.activeItems.values()].some(
+						(item) => !item.cueId || session.isCurrentCue?.(item),
+					)
+				)
+					break;
+			}
 			const claimSize = resolveClaimBatchSize(session.pendingItems[0], session);
 			let itemCount = 1;
 
@@ -236,6 +262,8 @@ function createPageTranslationQueue(options = {}) {
 			return { queued: 0, sessionStatus: current ? "stale" : "missing" };
 		}
 
+		if (enqueueOptions?.isCurrentCue)
+			session.isCurrentCue = enqueueOptions.isCurrentCue;
 		const placeAtBack = enqueueOptions?.placement === "back";
 		const queuedItems = [];
 		const prioritizedItems = [];
@@ -301,7 +329,11 @@ function createPageTranslationQueue(options = {}) {
 				);
 		}
 
-		if (queuedItems.length > 0 || prioritizedItems.length > 0) {
+		if (
+			queuedItems.length > 0 ||
+			prioritizedItems.length > 0 ||
+			enqueueOptions?.isCurrentCue
+		) {
 			continueProcessing(tabId, session.sessionId, session.frameId);
 		}
 
@@ -315,6 +347,7 @@ function createPageTranslationQueue(options = {}) {
 		getFrameIds,
 		getTranslatedCount,
 		markTranslated,
+		refreshConcurrency,
 		remove,
 	};
 }

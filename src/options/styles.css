@@ -276,13 +276,15 @@ button:not(:disabled) {
 	gap: 8px;
 }
 
-.translation-settings > .field:has(#thinking-level) {
-	grid-template-columns: auto minmax(0, 1fr);
-	align-items: center;
-	column-gap: 18px;
-}
-#thinking-level-note {
-	grid-column: 1 / -1;
+@container settings (width > 480px) {
+	.translation-settings > .field:has(.native-select) {
+		grid-template-columns: minmax(0, 11rem) minmax(9rem, 1fr);
+		align-items: center;
+		column-gap: 18px;
+	}
+	.translation-settings > .field > .field-note {
+		grid-column: 1 / -1;
+	}
 }
 
 .field-note {
