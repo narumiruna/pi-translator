@@ -211,7 +211,7 @@ class ProviderRuntime {
 
 		const models = catalog.find((item) => item.id === legacy.provider)?.models;
 		if (models && !models.some((model) => model.id === legacy.id)) {
-			models.push(summarizeModel(legacy));
+			models.push({ ...summarizeModel(legacy), savedOnly: true });
 		}
 		return catalog;
 	}

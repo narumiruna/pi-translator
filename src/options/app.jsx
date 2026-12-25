@@ -65,7 +65,20 @@ function OptionsApp() {
 	);
 	const [activeTab, setActiveTab] = useState("setup");
 	const [editor, setEditor] = useState("inline");
-	const [catalog, setCatalog] = useState([]);
+	const [providerCatalog, setCatalog] = useState([]);
+	const catalog = useMemo(
+		() =>
+			providerCatalog.map((provider) => ({
+				...provider,
+				models: provider.models.filter(
+					(model) =>
+						!model.savedOnly ||
+						(provider.id === savedSettings.provider &&
+							model.id === savedSettings.model),
+				),
+			})),
+		[providerCatalog, savedSettings],
+	);
 	const [authStatus, setAuthStatus] = useState({
 		loggedIn: false,
 		message: "Checking authentication…",

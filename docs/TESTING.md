@@ -85,6 +85,7 @@ Headless runs and headed runs outside WSLg keep their original launch options.
 40. Run `just e2e-options` to check the saved model after authentication in a temporary profile.
     - With OpenAI `gpt-5-mini` saved, select another model, change the API key, and discard the draft.
       Confirm that **Model** and **Thinking Level** return to the saved values.
+      Save a replacement and confirm `gpt-5-mini` leaves the list without a reload.
     - With a model missing from the provider catalog, change the API key.
       Confirm that no replacement is selected and **Test Connection** requires a model.
 

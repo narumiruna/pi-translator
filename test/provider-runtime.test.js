@@ -149,6 +149,7 @@ test.each([
 		const catalog = await runtime.getCatalog(settings);
 		const openai = catalog.find((provider) => provider.id === "openai");
 		const selected = openai.models.filter((item) => item.id === id);
+		assert.equal(selected[0]?.savedOnly, true);
 		assert.deepEqual(
 			selected.map((item) => item.thinkingLevels),
 			[levels],

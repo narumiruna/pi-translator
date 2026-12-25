@@ -1041,9 +1041,12 @@ async function expectSavedModelsAfterAuthentication(page) {
 		);
 
 		const model = page.locator("#model");
-		await model.click();
-		await model.fill("gpt-5.2");
-		await page.getByRole("option", { name: /— gpt-5\.2$/u }).click();
+		const chooseReplacement = async () => {
+			await model.click();
+			await model.fill("gpt-5.2");
+			await page.getByRole("option", { name: /— gpt-5\.2$/u }).click();
+		};
+		await chooseReplacement();
 		await configureMockKey(page);
 		assert.equal(await page.locator("#model-value").inputValue(), "gpt-5.2");
 		await page.locator("#discard-button").click();
@@ -1054,6 +1057,19 @@ async function expectSavedModelsAfterAuthentication(page) {
 		});
 		assert.equal(await page.locator("#thinking-level").inputValue(), "minimal");
 		assert.equal(await page.locator("#thinking-level").isEnabled(), true);
+
+		await chooseReplacement();
+		await page.locator("#save-button").click();
+		await page
+			.locator("#form-status")
+			.filter({ hasText: "Settings saved" })
+			.waitFor();
+		assert.equal((await readSettings()).model, "gpt-5.2");
+		assert.equal(
+			await page.locator('#model-value option[value="gpt-5-mini"]').count(),
+			0,
+			"The replaced model must leave the picker without a reload.",
+		);
 		await removeMockKey(page);
 
 		await page.evaluate((settings) => chrome.storage.sync.set({ settings }), {
