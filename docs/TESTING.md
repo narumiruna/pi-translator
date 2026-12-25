@@ -83,6 +83,31 @@ Headless runs and headed runs outside WSLg keep their original launch options.
 38. Under **Custom OpenAI-compatible**, confirm levels stop at **High**; with a compatible mock endpoint, test **Default**, **Off**, and **High** and confirm requests omit reasoning, send `none`, and send `high`, respectively
 39. Translate the same source after changing Thinking Level and confirm neither page nor PDF cache reuses results from the previous level
 
+### Shared translation request limit
+
+1. In **Translation → Model connection**, press Tab from **Thinking Level** to **Max concurrent requests**.
+   - Verify that the default is **5 (default)** and that the keyboard can select every integer from 1 to 10.
+   - Check the label, focus outline and help text at 320 px and 1280 px in light and dark modes.
+2. Set **Custom OpenAI-compatible** to 2 and **OpenAI** to 7 without saving.
+   - Switch models and providers, then save and reload.
+   - Verify that each provider keeps its own value and that changing the custom URL does not create another limit.
+   - Change 2 to 5 and choose **Discard changes** to recover 2.
+   - Save 5 to remove only that override.
+3. Use the [local mock environment](#reproducible-local-checks) and the packaged extension.
+   - Run `npm run e2e:mock` and `npm run e2e:pdf`.
+   - With enough uncached work in both tabs, verify a combined peak of three for two web pages and for a web page plus a PDF.
+   - Confirm that both workloads overlap, every source completes once and no active request remains.
+   - Run `npm run e2e:youtube -- --fixture-only` and confirm that two subtitle tabs peak at two after a worker restart and at five with a provider limit of ten.
+4. With a delayed mock response, lower the saved limit from five to two while five requests are running.
+   - No active request should stop, and no new one should start until fewer than two remain.
+   - Raise the limit to seven and confirm that pending work can use the additional slots without restarting the translation.
+   - Confirm that **Test Connection** cannot increase the saved limit through a draft and that a cache hit does not need a slot.
+5. Queue a selection and a current caption behind a busy provider.
+   - Check that these take priority over future captions and page or PDF work, without cancelling an active request.
+   - Confirm that waiting ordinary work gets a turn after at most two consecutive priority dispatches.
+   - Restore a page or close a tab while its requests are queued and check that the cancelled requests do not start.
+   - Stall a selection or connection test after dispatch and verify that it releases its slot after 120 seconds.
+
 ## Provider authentication
 
 1. Configure and test at least one OpenAI Responses, Anthropic Messages, Google, and OpenAI Completions provider; confirm each request uses the selected provider/model and only its endpoint origin is granted
@@ -198,7 +223,7 @@ No API permissions, dependencies, or settings were changed.
 12. With mock API delay or browser network throttling enabled, start translation and rapidly jump several viewports downward while earlier requests remain pending; confirm the new visible block receives a pending note after the first active request finishes, without waiting for the earlier prefetched backlog
 13. While requests remain pending, immediately scroll upward; confirm restored visible blocks take priority at the next available request slot and existing completed notes remain unchanged
 14. Stop scrolling in each direction and confirm the current viewport plus its prefetch window drains to completion without another scroll event
-15. Repeat the jump inside a nested overflow container; confirm no more than five ordinary pending notes appear, every source remains readable beside its pending note, and scrolling away and back creates no duplicate completed note
+15. Repeat the jump inside a nested overflow container; at the default limit, confirm no more than five ordinary pending notes appear, every source remains readable beside its pending note, and scrolling away and back creates no duplicate completed note
 16. Right-click a blank area and choose **Translate entire page** again
 17. Confirm existing notes are updated in place instead of duplicated and now use the latest saved appearance
 18. Test zero spacing/padding and maximum legal spacing/width in a table, list, `pre`, and narrow viewport; confirm there is no horizontal page overflow
@@ -582,6 +607,7 @@ These size checks do not establish a startup-speed improvement.
   - Unverified behavior: provider latency, account limits, public YouTube runtime behavior, and provider-side billing termination.
   - Release restriction: local abort tests do not prove a refund, live-provider soak, or public-page CI access; do not bypass bot checks.
 - **UI maintainer:** With the candidate loaded through Chrome's native extension UI, inspect the retained captures, operate the physical toolbar/context menu, and perform any required screen-reader or subjective visual review.
+  - For **Max concurrent requests**, check the announced label, value and shared-provider description against the [shared limit checklist](#shared-translation-request-limit).
   - Expected result: readable dialogs and correct native action access.
   - Unverified behavior: physical browser UI operation and real screen-reader announcements are not established by DOM, Event-binding, or axe checks.
   - Release restriction: do not describe those native or subjective checks as completed without separate evidence.

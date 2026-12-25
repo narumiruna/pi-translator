@@ -30,6 +30,19 @@ test("translation cache splits cached and missing items", () => {
 	});
 });
 
+test("scheduling changes reuse cached translations", () => {
+	const cache = createTranslationCache();
+	const item = { id: "a", text: "Alpha" };
+	cache.set(buildSettings({ provider: "openai" }), item, "Alpha translated");
+	assert.equal(
+		cache.get(
+			buildSettings({ provider: "openai", providerConcurrency: { openai: 1 } }),
+			item,
+		),
+		"Alpha translated",
+	);
+});
+
 test("translation cache separates provider backend identities", () => {
 	const cache = createTranslationCache();
 	const item = { id: "a", kind: "paragraph", text: "Alpha" };

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 
 import { createYoutubeCaptionPrefetch } from "../src/background/youtube-caption-prefetch.js";
 
@@ -81,6 +81,12 @@ test("initialization fetches JSON3 and queues the current 60-second window", asy
 	);
 	assert.equal(enqueued[0].placement, "front");
 	assert.equal(enqueued[0].windowMs, 60000);
+	assert.deepEqual(
+		enqueued[0].items
+			.filter(enqueued[0].isCurrentCue)
+			.map((item) => item.cueId),
+		["youtube-cue-0-0"],
+	);
 	assert.deepEqual(diagnostics.at(-2), {
 		stage: "prefetch-window",
 		detail: "rate=1; window=60000ms; placement=front; cues=3; queued=3",
@@ -140,6 +146,12 @@ test("progress refills an overlapping window without duplicate cue IDs", async (
 	);
 	assert.equal(enqueued[1].placement, "back");
 	assert.deepEqual(
+		enqueued[1].items
+			.filter(enqueued[1].isCurrentCue)
+			.map((item) => item.cueId),
+		["youtube-cue-30000-1"],
+	);
+	assert.deepEqual(
 		await prefetch.update({
 			currentTimeMs: 31000,
 			sessionId: "session-1",
@@ -198,6 +210,42 @@ test("prefetch queues every overlapping active cue for exact DOM matching", asyn
 	);
 });
 
+test("current cue priority tracks playback between reports and stops when paused", async () => {
+	vi.useFakeTimers();
+	try {
+		const { enqueued, prefetch } = createFixture();
+		const context = {
+			currentTimeMs: 0,
+			playbackRate: 2,
+			sessionId: "playing",
+			tabId: 7,
+		};
+		await prefetch.initialize({
+			...context,
+			baseUrl: "https://www.youtube.com/api/timedtext?v=playing",
+		});
+		const { isCurrentCue } = enqueued[0];
+		const first = { cueStartMs: 0, durationMs: 1000 };
+		const next = { cueStartMs: 8000, durationMs: 1000 };
+		assert.equal(isCurrentCue(first), true);
+		assert.equal(isCurrentCue(next), false);
+		vi.advanceTimersByTime(4100);
+		assert.equal(isCurrentCue(first), false);
+		assert.equal(isCurrentCue(next), true);
+		await prefetch.update({
+			...context,
+			reason: "pause",
+			paused: true,
+			currentTimeMs: 8200,
+		});
+		assert.deepEqual(enqueued[1].items, []);
+		vi.advanceTimersByTime(5000);
+		assert.equal(enqueued[1].isCurrentCue(next), true);
+	} finally {
+		vi.useRealTimers();
+	}
+});
+
 test("seek windows return to the front of the queue", async () => {
 	const { enqueued, prefetch } = createFixture();
 
@@ -215,6 +263,19 @@ test("seek windows return to the front of the queue", async () => {
 	});
 
 	assert.equal(enqueued[1].placement, "front");
+	assert.deepEqual(
+		enqueued[1].items
+			.filter(enqueued[1].isCurrentCue)
+			.map((item) => item.cueId),
+		["youtube-cue-90000-4"],
+	);
+	await prefetch.update({
+		currentTimeMs: 200000,
+		reason: "seek",
+		sessionId: "session-seek",
+		tabId: 7,
+	});
+	assert.equal(enqueued[1].items.some(enqueued[2].isCurrentCue), false);
 });
 
 test("a later refill can offer failed timed cues again", async () => {

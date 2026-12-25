@@ -3,6 +3,8 @@ import * as AppearanceApi from "./appearance.js";
 const STORAGE_KEY = "settings";
 const SYNC_QUOTA_BYTES_PER_ITEM = 8192;
 const DEFAULT_PROVIDER = "openai";
+const DEFAULT_PROVIDER_CONCURRENCY = 5;
+const MAX_PROVIDER_CONCURRENCY = 10;
 const BASIC_THINKING_LEVELS = Object.freeze([
 	"off",
 	"minimal",
@@ -112,6 +114,30 @@ function normalizeThinkingLevel(value) {
 	}
 	const normalized = value.trim().toLowerCase();
 	return THINKING_LEVELS.includes(normalized) ? normalized : "default";
+}
+
+function normalizeProviderConcurrency(value) {
+	const overrides = {};
+	if (!value || typeof value !== "object" || Array.isArray(value)) {
+		return overrides;
+	}
+
+	// Keep catalog-style IDs in stable order for draft comparisons.
+	for (const provider of Object.keys(value).sort()) {
+		const limit = value[provider];
+		if (
+			/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u.test(provider) &&
+			provider !== "constructor" &&
+			provider !== "prototype" &&
+			Number.isInteger(limit) &&
+			limit >= 1 &&
+			limit <= MAX_PROVIDER_CONCURRENCY &&
+			limit !== DEFAULT_PROVIDER_CONCURRENCY
+		) {
+			overrides[provider] = limit;
+		}
+	}
+	return overrides;
 }
 
 function normalizeShowTranslationDebugInfo(value) {
@@ -289,6 +315,12 @@ function validateSettings(input) {
 		targetLanguage: String(merged.targetLanguage || "").trim(),
 		disabledDomains: normalizeDisabledDomains(merged.disabledDomains),
 	};
+	const providerConcurrency = normalizeProviderConcurrency(
+		merged.providerConcurrency,
+	);
+	if (Object.keys(providerConcurrency).length) {
+		settings.providerConcurrency = providerConcurrency;
+	}
 	const errors = [];
 	const invalidFields = new Set();
 	function addError(field, message) {
@@ -401,6 +433,7 @@ export {
 	createDefaultSystemPromptTemplate,
 	DEFAULT_OPENAI_BASE_URL,
 	DEFAULT_PROVIDER,
+	DEFAULT_PROVIDER_CONCURRENCY,
 	DEFAULT_SETTINGS,
 	DEFAULT_SYSTEM_PROMPT_TEMPLATE,
 	DEFAULT_USER_PROMPT_TEMPLATE,
@@ -409,10 +442,12 @@ export {
 	hasCompleteSettings,
 	LEGACY_DEFAULT_INSTRUCTIONS,
 	lintPromptTemplates,
+	MAX_PROVIDER_CONCURRENCY,
 	migrateLegacyConnectionSettings,
 	migrateLegacyPromptSettings,
 	normalizeBaseUrl,
 	normalizeDisabledDomains,
+	normalizeProviderConcurrency,
 	normalizeSelectionPanelPositionMode,
 	normalizeShowTranslationDebugInfo,
 	normalizeThinkingLevel,

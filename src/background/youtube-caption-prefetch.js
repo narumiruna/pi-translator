@@ -15,6 +15,19 @@ function isTrustedYoutubeCaptionUrl(value) {
 	}
 }
 
+// Media time keeps advancing between the player's ten-second progress reports.
+function createCueMatcher({ currentTimeMs, paused }, playbackRate) {
+	const position = Math.max(0, Number(currentTimeMs) || 0);
+	const observedAt = performance.now();
+	return ({ cueStartMs, durationMs }) => {
+		const elapsed = paused
+			? 0
+			: (performance.now() - observedAt) * playbackRate;
+		const now = position + elapsed;
+		return cueStartMs <= now && now < cueStartMs + durationMs;
+	};
+}
+
 function createYoutubeCaptionPrefetch(options = {}) {
 	const fetchImpl = options.fetch || globalThis.fetch;
 	const enqueue = options.enqueue || (async () => ({ queued: 0 }));
@@ -49,21 +62,21 @@ function createYoutubeCaptionPrefetch(options = {}) {
 			context.playbackRate,
 		);
 		const windowMs = TimedCaptions.getCaptionWindowMs(playbackRate);
-		const windowCues = TimedCaptions.selectCaptionWindow(session.cues, {
-			currentTimeMs: context.currentTimeMs,
-			windowMs,
-		});
+		const windowCues =
+			context.reason === "pause"
+				? []
+				: TimedCaptions.selectCaptionWindow(session.cues, {
+						currentTimeMs: context.currentTimeMs,
+						windowMs,
+					});
 		const items = TimedCaptions.buildTimedCaptionItems(windowCues);
-
-		if (items.length === 0) {
-			return { available: true, queued: 0, sessionStatus: "active" };
-		}
 
 		const placement =
 			context.reason === "startup" || context.reason === "seek"
 				? "front"
 				: "back";
 		const result = await enqueue({
+			isCurrentCue: createCueMatcher(context, playbackRate),
 			frameId: session.frameId,
 			items,
 			placement,

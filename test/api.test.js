@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { setImmediate as flush } from "node:timers/promises";
 import { test } from "vitest";
 import {
 	buildResponsesRequest,
@@ -21,6 +22,7 @@ import {
 	unmaskProtectedFragments,
 	validateProtectedFragments,
 } from "../src/translation/api.js";
+import { createProviderScheduler } from "../src/translation/provider-scheduler.js";
 import { validateTranslationCoverage } from "../src/translation/responses.js";
 
 function buildSettings(overrides) {
@@ -35,6 +37,74 @@ function buildSettings(overrides) {
 		...overrides,
 	};
 }
+
+test("all API entrypoints share permits after cache lookup and retry at the back of the queue", async () => {
+	clearTranslationCache();
+	const scheduler = createProviderScheduler();
+	scheduler.setLimits({ openai: 1 });
+	const settings = buildSettings({
+		provider: "openai",
+		providerConcurrency: { openai: 10 },
+		userPromptTemplate: "{{sourcePayload}}",
+	});
+	const item = (id) => ({ id, kind: "paragraph", text: `Source ${id}` });
+	const gate = Promise.withResolvers();
+	const calls = [];
+	const api = createTranslationApi(
+		{
+			getModelCacheIdentity: async () => "api-limit",
+			async complete(_settings, { userPrompt }) {
+				const payload = JSON.parse(userPrompt);
+				assert.equal("providerConcurrency" in payload, false);
+				assert.equal("sessionId" in payload, false);
+				const id = payload.id;
+				calls.push(id);
+				if (id === "retry" && calls.length === 2) {
+					await gate.promise;
+					return { text: "invalid" };
+				}
+				return {
+					text: JSON.stringify({
+						translations: [{ id, translation: `Result ${id}` }],
+					}),
+				};
+			},
+		},
+		scheduler,
+	);
+	const cached = { settings, items: [item("cached")] };
+	await api.requestTranslations(cached);
+	const retry = api.requestTranslations({
+		settings,
+		sessionId: "one",
+		items: [item("cached"), item("retry")],
+	});
+	await flush();
+	const batched = api.requestTranslationsBatched({
+		settings,
+		sessionId: "two",
+		chunks: [[item("batch")]],
+	});
+	const progressive = api.requestTranslationsBatchedProgressive({
+		settings,
+		sessionId: "three",
+		chunks: [[item("progressive")]],
+	});
+	assert.equal(
+		(await api.requestTranslations(cached))[0].translation,
+		"Result cached",
+	);
+	await flush();
+	assert.deepEqual(calls, ["cached", "retry"]);
+	gate.resolve();
+	const [result] = await Promise.all([retry, batched, progressive]);
+	assert.deepEqual(calls, ["cached", "retry", "batch", "progressive", "retry"]);
+	assert.deepEqual(
+		result.map((item) => item.translation),
+		["Result cached", "Result retry"],
+	);
+	clearTranslationCache();
+});
 
 test("chunkTranslationItems splits by character limit", () => {
 	const chunks = chunkTranslationItems(
@@ -934,6 +1004,30 @@ test("requestTranslationsBatchedProgressive emits chunks in completion order", a
 	assert.deepEqual(completionOrder, ["b", "c", "a"]);
 	assert.equal(result.failures.length, 0);
 	assert.equal(result.successes.length, 3);
+});
+
+test("a failed limit refresh stops a progressive batch and removes its listener", async () => {
+	let refreshed = false;
+	let unsubscribed = false;
+	await assert.rejects(
+		requestTranslationsBatchedProgressive({
+			settings: buildSettings({ model: "limit-refresh" }),
+			chunks: ["a", "b"].map((id) => [{ id, text: id }]),
+			getConcurrency() {
+				if (refreshed) throw new Error("Cannot refresh");
+				return 1;
+			},
+			onConcurrencyChange: () => () => {
+				unsubscribed = true;
+			},
+			async completeImpl() {
+				refreshed = true;
+				return [{ id: "a", translation: "First" }];
+			},
+		}),
+		/Cannot refresh/u,
+	);
+	assert.equal(unsubscribed, true);
 });
 
 test("requestTranslationsBatchedProgressive stops scheduling stale chunks", async () => {

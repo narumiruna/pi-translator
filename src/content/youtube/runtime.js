@@ -635,6 +635,7 @@ export function createYoutubeRuntime(options = {}) {
 				Messages.prefetchYoutubeSubtitles({
 					sessionId,
 					currentTimeMs,
+					paused: reason === "pause" || Boolean(video.paused),
 					playbackRate: TimedCaptionApi.normalizePlaybackRate(
 						video.playbackRate,
 					),
@@ -691,6 +692,10 @@ export function createYoutubeRuntime(options = {}) {
 		reportYoutubePrefetchProgress("ratechange", true);
 	}
 
+	function handleYoutubePlaybackPause() {
+		reportYoutubePrefetchProgress("pause", true);
+	}
+
 	function handleYoutubePlaybackResume() {
 		reportYoutubePrefetchProgress("resume", true);
 	}
@@ -701,6 +706,8 @@ export function createYoutubeRuntime(options = {}) {
 		video?.removeEventListener?.("timeupdate", handleYoutubePlaybackProgress);
 		video?.removeEventListener?.("seeking", handleYoutubePlaybackSeek);
 		video?.removeEventListener?.("ratechange", handleYoutubePlaybackRateChange);
+		video?.removeEventListener?.("pause", handleYoutubePlaybackPause);
+		video?.removeEventListener?.("waiting", handleYoutubePlaybackPause);
 		video?.removeEventListener?.("playing", handleYoutubePlaybackResume);
 		pageState.youtubeControl.prefetchVideo = null;
 		pageState.youtubeControl.lastPrefetchTimeMs = 0;
@@ -725,6 +732,8 @@ export function createYoutubeRuntime(options = {}) {
 		video.addEventListener?.("timeupdate", handleYoutubePlaybackProgress);
 		video.addEventListener?.("seeking", handleYoutubePlaybackSeek);
 		video.addEventListener?.("ratechange", handleYoutubePlaybackRateChange);
+		video.addEventListener?.("pause", handleYoutubePlaybackPause);
+		video.addEventListener?.("waiting", handleYoutubePlaybackPause);
 		video.addEventListener?.("playing", handleYoutubePlaybackResume);
 		if (replaced) {
 			recordYoutubeDiagnostic(

@@ -1,6 +1,5 @@
 import { waitForAbortable } from "../shared/abort.js";
-
-const DEFAULT_MAXIMUM_CONCURRENCY = 5;
+import { DEFAULT_PROVIDER_CONCURRENCY } from "../shared/settings.js";
 
 function buildProgressiveRequestChunks(Api, items, chunkPlan) {
 	const canGroupSubtitles =
@@ -17,7 +16,7 @@ function buildProgressiveRequestConcurrency(items, requestChunks, maximum) {
 	return items.length > 0 && items.every((item) => item.kind === "subtitle")
 		? 1
 		: Math.min(
-				Math.max(1, Number(maximum) || DEFAULT_MAXIMUM_CONCURRENCY),
+				Math.max(1, Number(maximum) || DEFAULT_PROVIDER_CONCURRENCY),
 				requestChunks.length || 1,
 			);
 }
@@ -27,7 +26,11 @@ async function translateItemsProgressively(options) {
 		Api,
 		settings,
 		items = [],
-		maximumConcurrency = DEFAULT_MAXIMUM_CONCURRENCY,
+		maximumConcurrency = DEFAULT_PROVIDER_CONCURRENCY,
+		sessionId,
+		isCurrentSubtitle,
+		getConcurrency,
+		onConcurrencyChange,
 		isCurrent = () => true,
 		onTranslations = async () => {},
 		signal,
@@ -50,6 +53,10 @@ async function translateItemsProgressively(options) {
 	const result = await waitForAbortable(
 		Api.requestTranslationsBatchedProgressive({
 			settings,
+			sessionId,
+			isCurrentSubtitle,
+			getConcurrency,
+			onConcurrencyChange,
 			signal,
 			chunks: requestChunks,
 			shouldContinue: () => !signal?.aborted && isCurrent(),

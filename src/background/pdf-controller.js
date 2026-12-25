@@ -252,7 +252,9 @@ function createPdfController(options = {}) {
 				Api,
 				settings: session.settings,
 				items: batch.items,
-				maximumConcurrency: 5,
+				sessionId: session.sessionId,
+				getConcurrency: () => Api.getConcurrency?.(session.settings.provider),
+				onConcurrencyChange: Api.onConcurrencyChange,
 				signal: abortScope.signal,
 				isCurrent: () => isCurrentBatch(session, batch),
 				onTranslations: async (translations) => {
@@ -451,6 +453,7 @@ function createPdfController(options = {}) {
 		}
 
 		const readerTabId = port.sender?.tab?.id;
+		await options.ready;
 		const launch = await bindLaunchToReader(launchToken, readerTabId);
 		const settings = await platform.loadSettingsOrOpenOptions();
 		if (

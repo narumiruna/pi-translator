@@ -105,6 +105,8 @@
   - Fix: prefer Playwright user actions, or invoke the native prototype setter before dispatching the test event.
 - Symptom: importing the complete Radix Themes stylesheet adds unused layout utilities to the options artifact.
   - Fix: import the public `tokens.css` and `components.css` bundles separately when no Radix layout utilities are used, then enforce options and total artifact budgets.
+    - [UNREVIEWED] If the build with `tokens.css` exceeds either budget, replace only that import in `src/options/index.jsx` with the public `tokens/colors/<palette>.css` files used by the options page, followed by `tokens/base.css`.
+    - [UNREVIEWED] After a palette change, check the imports against the theme and status colors, then run `just check` and `just e2e-options`.
 - When debugging the user's Chrome, use the user-selected Chrome DevTools connection.
   - Use `http://host.docker.internal:9222/` only when the user explicitly selects it.
 - Symptom: translating a page immediately after `DOMContentLoaded` fails with `Receiving end does not exist`.

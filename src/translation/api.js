@@ -1,11 +1,13 @@
-import { waitForAbortable } from "../shared/abort.js";
+import { createRequestAbortScope, waitForAbortable } from "../shared/abort.js";
+import { DEFAULT_PROVIDER_CONCURRENCY } from "../shared/settings.js";
 import * as CacheApi from "./cache.js";
 import * as ChunkPlan from "./chunk-plan.js";
 import * as ProtectedFragments from "./protected-fragments.js";
+import { createProviderScheduler } from "./provider-scheduler.js";
 import * as ResponsesApi from "./responses.js";
 
 const DEFAULT_MAX_BATCH_CHARS = 5000;
-const DEFAULT_MAX_CONCURRENCY = 5;
+const DEFAULT_MAX_CONCURRENCY = DEFAULT_PROVIDER_CONCURRENCY;
 const translationCache = CacheApi.createTranslationCache();
 function clearTranslationCache() {
 	translationCache.clear();
@@ -47,25 +49,44 @@ const InvalidTranslationResponseError =
 
 async function runBoundedScheduler(options) {
 	const taskCount = Math.max(0, Math.floor(Number(options.taskCount) || 0));
-	const concurrency = Math.max(
-		1,
-		Math.floor(Number(options.concurrency) || DEFAULT_MAX_CONCURRENCY),
-	);
 	const shouldContinue = options.shouldContinue || (() => true);
 	let nextIndex = 0;
-
-	async function worker() {
-		while (nextIndex < taskCount && shouldContinue()) {
-			const taskIndex = nextIndex;
-
-			nextIndex += 1;
-			await options.runTask(taskIndex);
-		}
+	let active = 0;
+	let unsubscribe;
+	try {
+		await new Promise((resolve, reject) => {
+			function fail(error) {
+				nextIndex = taskCount;
+				reject(error);
+			}
+			function finish() {
+				active -= 1;
+				pump();
+			}
+			function pump() {
+				try {
+					const limit = Math.max(
+						1,
+						Math.floor(
+							Number(options.getConcurrency?.() ?? options.concurrency) ||
+								DEFAULT_MAX_CONCURRENCY,
+						),
+					);
+					while (active < limit && nextIndex < taskCount && shouldContinue()) {
+						active += 1;
+						options.runTask(nextIndex++).then(finish, fail);
+					}
+					if (!active) resolve();
+				} catch (error) {
+					fail(error);
+				}
+			}
+			unsubscribe = options.onConcurrencyChange?.(pump);
+			pump();
+		});
+	} finally {
+		unsubscribe?.();
 	}
-
-	await Promise.all(
-		Array.from({ length: Math.min(concurrency, taskCount) }, () => worker()),
-	);
 }
 
 async function requestTranslations(options) {
@@ -181,6 +202,8 @@ async function requestTranslationsBatchedProgressive(options) {
 	await runBoundedScheduler({
 		taskCount: chunks.length,
 		concurrency: options.concurrency,
+		getConcurrency: options.getConcurrency,
+		onConcurrencyChange: options.onConcurrencyChange,
 		shouldContinue: () => !signal?.aborted && shouldContinue(),
 		async runTask(chunkIndex) {
 			const chunkItems = chunks[chunkIndex];
@@ -269,14 +292,45 @@ async function completeTranslationsWithProviderRuntime(
 	}
 }
 
-function createTranslationApi(providerRuntime) {
-	const completeImpl = (settings, items, _fetchImpl, options) =>
-		completeTranslationsWithProviderRuntime(
-			providerRuntime,
-			settings,
-			items,
-			options,
+function createTranslationApi(
+	providerRuntime,
+	scheduler = createProviderScheduler(),
+) {
+	function scheduleAttempt(settings, items, options) {
+		const { signal, sessionId, isCurrentSubtitle, useRequestDeadline } =
+			options;
+		const subtitle = items.some((item) => item.kind === "subtitle");
+		const isPriority = () =>
+			items.some(
+				(item) =>
+					item.kind === "selection" ||
+					(item.kind === "subtitle" &&
+						(!item.cueId || isCurrentSubtitle?.(item))),
+			);
+		return scheduler.run(
+			{ provider: settings.provider, sessionId, subtitle, isPriority, signal },
+			async () => {
+				const scope = useRequestDeadline
+					? createRequestAbortScope(signal)
+					: null;
+				try {
+					return await completeTranslationsWithProviderRuntime(
+						providerRuntime,
+						settings,
+						items,
+						{ signal: scope?.signal ?? signal },
+					);
+				} catch (error) {
+					if (scope?.signal.reason?.message === "request-timeout")
+						throw new Error("The provider request timed out. Try again.");
+					throw error;
+				} finally {
+					scope?.dispose();
+				}
+			},
 		);
+	}
+
 	async function withModelCacheIdentity(options) {
 		const signal = options.signal;
 		signal?.throwIfAborted();
@@ -287,12 +341,15 @@ function createTranslationApi(providerRuntime) {
 		signal?.throwIfAborted();
 		return {
 			...options,
-			completeImpl,
+			completeImpl: (settings, items) =>
+				scheduleAttempt(settings, items, options),
 			settings: { ...options.settings, modelCacheIdentity },
 		};
 	}
 
 	return {
+		getConcurrency: scheduler.getConcurrency,
+		onConcurrencyChange: scheduler.onConcurrencyChange,
 		buildResponsesRequest,
 		buildTranslationInput,
 		chunkTranslationItems,

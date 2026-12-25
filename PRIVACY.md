@@ -1,6 +1,6 @@
 # Pi Translator Privacy Policy
 
-Last updated: December 6, 2026
+Last updated: December 25, 2026
 
 Pi Translator translates web pages, selected text, text-based PDFs, and YouTube captions into the language you choose.
 
@@ -31,6 +31,7 @@ The extension uses these credentials and account identifiers to authenticate wit
 It does not sync them through Chrome Sync.
 
 The extension saves settings such as your target language, provider, model, custom endpoint, translation prompts, appearance, and disabled sites in Chrome storage.
+If you change the maximum number of simultaneous requests, the extension saves the provider ID and its non-default limit with these settings.
 If Chrome Sync is active, Chrome can sync these settings through your Google account.
 See the [Google Privacy Policy](https://policies.google.com/privacy) for information about Chrome Sync and YouTube.
 

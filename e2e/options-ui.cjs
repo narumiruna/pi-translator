@@ -175,6 +175,121 @@ async function expectNarrowNavigationAndDiscard(page) {
 	await expectActiveSection(page, "setup");
 }
 
+async function expectConcurrencyControl(page, control, artifactsDir) {
+	assert.equal(await control.inputValue(), "5");
+	assert.deepEqual(
+		await control.evaluate((select) =>
+			Array.from(select.options, (option) => [option.value, option.label]),
+		),
+		Array.from({ length: 10 }, (_, index) => {
+			const value = String(index + 1);
+			return [value, value === "5" ? "5 (default)" : value];
+		}),
+	);
+	const noteId = await control.getAttribute("aria-describedby");
+	assert.equal(
+		await page.locator(`#${noteId}`).textContent(),
+		"Shared across tabs using this provider. Lower this if you hit rate limits.",
+	);
+
+	await page.locator("#thinking-level").press("Tab");
+	for (const colorScheme of ["dark", "light"]) {
+		await page.emulateMedia({ colorScheme });
+		await page.locator(`.radix-themes.${colorScheme}`).waitFor();
+		for (const width of [320, 1280]) {
+			await page.setViewportSize({ width, height: width === 320 ? 720 : 900 });
+			await control.evaluate((select) =>
+				select.scrollIntoView({ block: "center" }),
+			);
+			await expectFocusedField(page, "setup", "provider-concurrency");
+			assert.ok(
+				await control.evaluate((select) => {
+					const note = document.getElementById(
+						select.getAttribute("aria-describedby"),
+					);
+					return (
+						select.matches(":focus-visible") &&
+						[select.labels[0], select, note].every((element) => {
+							const rect = element.getBoundingClientRect();
+							return (
+								rect.width > 0 &&
+								rect.left >= 0 &&
+								rect.right <= innerWidth &&
+								rect.top >= 0 &&
+								rect.bottom <= innerHeight &&
+								element.scrollWidth <= element.clientWidth
+							);
+						})
+					);
+				}),
+				`Concurrency field lost focus or clipped at ${width}px.`,
+			);
+			await takeOptionsScreenshot(
+				page,
+				artifactsDir,
+				`options-concurrency-${width}-${colorScheme}.png`,
+			);
+		}
+	}
+	await page.keyboard.press("End");
+	assert.equal(await control.inputValue(), "10");
+	await page.keyboard.press("Home");
+	assert.equal(await control.inputValue(), "1");
+	await page.keyboard.press("ArrowDown");
+	assert.equal(await control.inputValue(), "2");
+}
+
+async function expectConcurrencySave(page, control, artifactsDir) {
+	const readLimits = () =>
+		page.evaluate(
+			async () =>
+				(await chrome.storage.sync.get("settings")).settings
+					.providerConcurrency,
+		);
+	async function saveAndReload() {
+		await page.locator("#save-button").click();
+		await page
+			.locator("#form-status")
+			.filter({ hasText: /Settings saved/u })
+			.waitFor();
+		await page.reload({ waitUntil: "domcontentloaded" });
+		await page.locator('#settings-form[aria-busy="false"]').waitFor();
+	}
+
+	assert.equal(await control.inputValue(), "2");
+	assert.equal(await readLimits(), undefined);
+	await saveAndReload();
+	const saved = { "openai-compatible": 2, openai: 7 };
+	assert.deepEqual(await readLimits(), saved);
+	assert.equal(await control.inputValue(), "2");
+	await control.evaluate((select) =>
+		select.scrollIntoView({ block: "center" }),
+	);
+	await takeOptionsScreenshot(
+		page,
+		artifactsDir,
+		"options-concurrency-reloaded.png",
+	);
+
+	await control.selectOption("5");
+	assert.match(
+		await page.locator("#save-state").textContent(),
+		/Unsaved changes/u,
+	);
+	assert.deepEqual(await readLimits(), saved);
+	await page.locator("#discard-button").click();
+	await page.getByRole("button", { name: "Discard changes" }).click();
+	assert.equal(await control.inputValue(), "2");
+	assert.deepEqual(await readLimits(), saved);
+	await control.selectOption("5");
+	await saveAndReload();
+	assert.equal(await control.inputValue(), "5");
+	assert.deepEqual(await readLimits(), { openai: 7 });
+	console.log(
+		"Concurrency control passed: keyboard 1–10, per-provider drafts, Save, reload, Discard and reset.",
+	);
+}
+
 async function expectNoSeriousAccessibilityFindings(page) {
 	await waitForOptionsPaint(page);
 	const results = await new AxeBuilder({ page }).analyze();
@@ -1155,9 +1270,17 @@ async function main() {
 			/Unsaved changes/u,
 		);
 
+		const concurrency = page.getByRole("combobox", {
+			name: "Max concurrent requests",
+			exact: true,
+		});
+		await expectConcurrencyControl(page, concurrency, config.artifactsDir);
+
 		await providerSearch.click();
 		await providerSearch.fill("openai");
 		await page.getByRole("option", { name: /^OpenAI \(/u }).click();
+		assert.equal(await concurrency.inputValue(), "5");
+		await concurrency.selectOption("7");
 		const chooseThinkingModel = async (id) => {
 			const label = await page
 				.locator(`#model-value option[value="${id}"]`)
@@ -1175,6 +1298,7 @@ async function main() {
 		);
 		await thinkingLevel.selectOption("xhigh");
 		await chooseThinkingModel("gpt-5-mini");
+		assert.equal(await concurrency.inputValue(), "7");
 		assert.equal(await thinkingLevel.inputValue(), "xhigh");
 		assert.equal(
 			await thinkingLevel.locator('option[value="xhigh"]').isDisabled(),
@@ -1209,6 +1333,7 @@ async function main() {
 				(await page.locator("#model-value").inputValue()).length > 0,
 			{ timeoutMessage: "Searchable provider selection did not load models." },
 		);
+		assert.equal(await concurrency.inputValue(), "5");
 		const modelSearch = page.locator("#model");
 		const modelOptionCount = await page.locator("#model-value option").count();
 		await modelSearch.fill("claude");
@@ -1249,6 +1374,8 @@ async function main() {
 				),
 			{ timeoutMessage: "Custom provider auth status did not recover." },
 		);
+
+		await expectConcurrencySave(page, concurrency, config.artifactsDir);
 
 		const tabList = page.getByRole("tablist", { name: "Settings sections" });
 		const setupTab = page.getByRole("tab", { name: "Translation" });
