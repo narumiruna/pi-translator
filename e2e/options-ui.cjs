@@ -996,6 +996,135 @@ async function expectQuotaRegression(page) {
 	}
 }
 
+async function configureMockKey(page) {
+	await page
+		.getByRole("button", { name: /^(Configure|Change) authentication$/u })
+		.click();
+	const dialog = page.getByRole("dialog");
+	await dialog.locator('input[type="password"]').fill("mock-api-key");
+	await dialog.getByRole("button", { name: "Continue" }).click();
+	await dialog.waitFor({ state: "hidden" });
+	assert.match(
+		await page.locator("#form-status").textContent(),
+		/authentication saved/u,
+	);
+}
+
+async function removeMockKey(page) {
+	await page.getByRole("button", { name: "Remove credential" }).click();
+	await page
+		.getByRole("button", { name: "Configure authentication" })
+		.waitFor();
+}
+
+async function expectSavedModelsAfterAuthentication(page) {
+	const readSettings = () =>
+		page.evaluate(
+			async () => (await chrome.storage.sync.get("settings")).settings,
+		);
+	const original = await readSettings();
+	try {
+		await page.evaluate((settings) => chrome.storage.sync.set({ settings }), {
+			...original,
+			provider: "openai",
+			model: "gpt-5-mini",
+			thinkingLevel: "minimal",
+		});
+		await page.reload({ waitUntil: "domcontentloaded" });
+		await waitForTestReady(page);
+		assert.equal(await page.locator("#model-value").inputValue(), "gpt-5-mini");
+		assert.match(await page.locator("#model").inputValue(), /GPT-5 Mini/u);
+		assert.equal(await page.locator("#thinking-level").inputValue(), "minimal");
+		assert.match(
+			await page.locator("#permission-status").textContent(),
+			/api\.openai\.com/u,
+		);
+
+		const model = page.locator("#model");
+		const chooseReplacement = async () => {
+			await model.click();
+			await model.fill("gpt-5.2");
+			await page.getByRole("option", { name: /— gpt-5\.2$/u }).click();
+		};
+		await chooseReplacement();
+		await configureMockKey(page);
+		assert.equal(await page.locator("#model-value").inputValue(), "gpt-5.2");
+		await page.locator("#discard-button").click();
+		await page.getByRole("button", { name: "Discard changes" }).click();
+		await page.getByRole("dialog").waitFor({ state: "hidden" });
+		await waitFor(async () => /GPT-5 Mini/u.test(await model.inputValue()), {
+			timeoutMessage: "Discard did not restore the saved GPT-5 Mini selection.",
+		});
+		assert.equal(await page.locator("#thinking-level").inputValue(), "minimal");
+		assert.equal(await page.locator("#thinking-level").isEnabled(), true);
+
+		await chooseReplacement();
+		await page.locator("#save-button").click();
+		await page
+			.locator("#form-status")
+			.filter({ hasText: "Settings saved" })
+			.waitFor();
+		assert.equal((await readSettings()).model, "gpt-5.2");
+		assert.equal(
+			await page.locator('#model-value option[value="gpt-5-mini"]').count(),
+			0,
+			"The replaced model must leave the picker without a reload.",
+		);
+		await removeMockKey(page);
+
+		await page.evaluate((settings) => chrome.storage.sync.set({ settings }), {
+			...original,
+			provider: "meta",
+			model: "muse-spark-1.2-contributor",
+		});
+		await page.reload({ waitUntil: "domcontentloaded" });
+		await waitForTestReady(page);
+		await configureMockKey(page);
+		assert.equal(await model.inputValue(), "");
+		assert.match(
+			await page.locator("#permission-status").textContent(),
+			/Selected model is unavailable: meta\/muse-spark-1\.2-contributor/u,
+		);
+		await page.locator("#test-button").click();
+		await waitForStatus(
+			page,
+			/Validation failed/u,
+			"Missing model was accepted.",
+		);
+		assert.equal(await model.getAttribute("aria-invalid"), "true");
+		assert.equal((await readSettings()).model, "muse-spark-1.2-contributor");
+
+		const provider = page.locator("#provider");
+		await provider.click();
+		await provider.fill("openai");
+		await page.getByRole("option", { name: /^OpenAI \(/u }).click();
+		await waitFor(async () => Boolean(await model.inputValue()), {
+			timeoutMessage: "Switching providers did not select a model.",
+		});
+		assert.equal(await model.getAttribute("aria-invalid"), null);
+		await page.locator("#discard-button").click();
+		await page.getByRole("button", { name: "Discard changes" }).click();
+		await page.getByRole("dialog").waitFor({ state: "hidden" });
+		await waitFor(async () => (await model.inputValue()) === "", {
+			timeoutMessage: "Discard did not return to the unavailable Meta model.",
+		});
+		await model.click();
+		await page.locator("#model-options [role='option']").first().click();
+		const replacement = await page.locator("#model-value").inputValue();
+		assert.ok(replacement);
+		await page.locator("#save-button").click();
+		await waitFor(async () => (await readSettings()).model === replacement, {
+			timeoutMessage: "Explicit model replacement did not persist.",
+		});
+		await removeMockKey(page);
+	} finally {
+		await page.evaluate(
+			(settings) => chrome.storage.sync.set({ settings }),
+			original,
+		);
+	}
+}
+
 async function expectAuthenticationRegression(context, optionsUrl, config) {
 	const page = await context.newPage();
 	try {
@@ -1168,6 +1297,9 @@ async function main() {
 		try {
 			await quotaPage.goto(optionsUrl, { waitUntil: "domcontentloaded" });
 			await waitForTestReady(quotaPage);
+			await expectSavedModelsAfterAuthentication(quotaPage);
+			await quotaPage.reload({ waitUntil: "domcontentloaded" });
+			await waitForTestReady(quotaPage);
 			await expectQuotaRegression(quotaPage);
 		} catch (error) {
 			regressions.push(error);
@@ -1186,7 +1318,7 @@ async function main() {
 		assert.deepEqual(
 			regressions.map((error) => error.message),
 			[],
-			"Options quota and keyboard regressions must pass.",
+			"Saved model, quota, and keyboard regressions must pass.",
 		);
 
 		const page = await runState.context.newPage();
@@ -1297,7 +1429,11 @@ async function main() {
 			["default", "off", "low", "medium", "high", "xhigh"],
 		);
 		await thinkingLevel.selectOption("xhigh");
-		await chooseThinkingModel("gpt-5-mini");
+		assert.equal(
+			await page.locator('#model-value option[value="gpt-5-mini"]').count(),
+			0,
+		);
+		await chooseThinkingModel("gpt-5.1");
 		assert.equal(await concurrency.inputValue(), "7");
 		assert.equal(await thinkingLevel.inputValue(), "xhigh");
 		assert.equal(

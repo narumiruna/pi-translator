@@ -128,6 +128,81 @@ test("provider runtime exposes every browser-compatible pi-ai catalog", async ()
 	}
 });
 
+test.each([
+	["gpt-5", ["minimal", "low", "medium", "high"]],
+	["gpt-5-mini", ["minimal", "low", "medium", "high"]],
+	["gpt-5-nano", ["minimal", "low", "medium", "high"]],
+	["gpt-5-pro", ["high"]],
+	["o3", ["low", "medium", "high"]],
+	["o3-pro", ["low", "medium", "high"]],
+])(
+	"saved OpenAI model %s stays available only when selected",
+	async (id, levels) => {
+		const runtime = new ProviderRuntime({ chrome: createChrome() });
+		const settings = { provider: "openai", model: id };
+		const model = await runtime.getModel(settings);
+		assert.equal(model.id, id);
+		assert.equal(model.provider, "openai");
+		assert.deepEqual(await runtime.getModelEndpointPatterns(settings), [
+			"https://api.openai.com/*",
+		]);
+		const catalog = await runtime.getCatalog(settings);
+		const openai = catalog.find((provider) => provider.id === "openai");
+		const selected = openai.models.filter((item) => item.id === id);
+		assert.equal(selected[0]?.savedOnly, true);
+		assert.deepEqual(
+			selected.map((item) => item.thinkingLevels),
+			[levels],
+		);
+		const fresh = await runtime.getCatalog(Settings.DEFAULT_SETTINGS);
+		assert.deepEqual(
+			fresh.find((provider) => provider.id === "openai").models,
+			openai.models.filter((item) => item.id !== id),
+		);
+	},
+);
+
+test("legacy OpenAI model lookup rejects unknown IDs and other providers", async () => {
+	const runtime = new ProviderRuntime({ chrome: createChrome() });
+	for (const settings of [
+		{ provider: "openai", model: "gpt-5-unknown" },
+		{ provider: "openai-codex", model: "gpt-5-mini" },
+	]) {
+		await assert.rejects(
+			runtime.getModel(settings),
+			/Selected model is unavailable/u,
+		);
+	}
+});
+
+test("saved GPT-5 Mini requests keep their OpenAI model ID and reasoning effort", async () => {
+	const server = await createMockApiServer();
+	const requests = [];
+	const runtime = new ProviderRuntime({
+		chrome: createChrome(),
+		fetch(url, init) {
+			requests.push({ url: String(url), payload: JSON.parse(init.body) });
+			return globalThis.fetch(`${server.baseUrl}/responses`, init);
+		},
+	});
+	try {
+		await runtime.credentials.modify("openai", async () => ({
+			type: "api_key",
+			key: "mock-secret",
+		}));
+		await runtime.complete(
+			{ provider: "openai", model: "gpt-5-mini", thinkingLevel: "minimal" },
+			{ userPrompt: "Hello" },
+		);
+		assert.equal(requests.length, 1);
+		assert.equal(requests[0].url, "https://api.openai.com/v1/responses");
+		assert.equal(requests[0].payload.model, "gpt-5-mini");
+		assert.equal(requests[0].payload.reasoning.effort, "minimal");
+	} finally {
+		await server.close();
+	}
+});
+
 test("model summaries expose only supported thinking levels", () => {
 	const runtime = new ProviderRuntime({ chrome: createChrome() });
 	for (const provider of runtime.models.getProviders()) {
@@ -241,7 +316,7 @@ test("provider setup forwards cancellation to auth and stops waiting for ignored
 		return new Promise(() => {});
 	};
 	const pending = runtime.complete(
-		{ provider: "openai", model: "gpt-5-mini" },
+		Settings.DEFAULT_SETTINGS,
 		{ userPrompt: "Hello" },
 		{ signal: controller.signal },
 	);
@@ -283,7 +358,7 @@ test("provider completion stops waiting when the SDK ignores abort", async () =>
 		});
 	};
 	const pending = runtime.complete(
-		{ provider: "openai", model: "gpt-5-mini" },
+		Settings.DEFAULT_SETTINGS,
 		{ userPrompt: "Hello" },
 		{ signal: controller.signal },
 	);

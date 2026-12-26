@@ -82,6 +82,13 @@ Headless runs and headed runs outside WSLg keep their original launch options.
 37. Switch to a model that does not support the saved level and confirm it is marked unavailable, the description explains the fallback, and switching back preserves the preference; choose **Default** to restore existing behavior
 38. Under **Custom OpenAI-compatible**, confirm levels stop at **High**; with a compatible mock endpoint, test **Default**, **Off**, and **High** and confirm requests omit reasoning, send `none`, and send `high`, respectively
 39. Translate the same source after changing Thinking Level and confirm neither page nor PDF cache reuses results from the previous level
+40. Run `just e2e-options` to check the saved model after authentication in a temporary profile.
+    - With OpenAI `gpt-5-mini` saved, select another model, change the API key, and discard the draft.
+      Confirm that **Model** and **Thinking Level** return to the saved values.
+      Save a replacement and confirm `gpt-5-mini` leaves the list without a reload.
+    - With a model missing from the provider catalog, change the API key.
+      Confirm that no replacement is selected and **Test Connection** requires a model.
+      Switch providers and confirm the new valid model does not retain the error.
 
 ### Shared translation request limit
 
@@ -343,10 +350,16 @@ For a production-browser check:
 7. Seek during recovery, then navigate to a different video before a delayed recovery completes. Confirm that old startup, result, failure, and diagnostic messages cannot change the new video.
 8. Test both subtitle display modes. Confirm that untranslated native segments remain readable and that completed offscreen translations can still enter the cache.
 9. Seek through cues beyond 10 and 20 minutes. This tests timeline handling; it is not evidence of 20 minutes of continuous playback.
-10. Force recovery to fail three times. Confirm that attempts start at least ten seconds apart, automatic recovery stops after the third failure, and a player-control click can restart it. Successful startup alone must not reset the retry budget; successful translation delivery can reset it.
+10. Force recovery to fail three times.
+    Confirm that the actual startup messages are sent at least ten seconds apart, even when message preparation takes longer on the first attempt.
+    Confirm that automatic recovery stops after the third failure and a player-control click can restart it.
+    Successful startup alone must not reset the retry budget; successful translation delivery can reset it.
 11. Copy diagnostics after each injected fault. Confirm that the report identifies the failure stage without API keys, prompts, source captions, response bodies, or signed caption URLs.
 
 Navigation, content teardown, and terminal failure send cancellation scoped to the old session or startup request. A delayed cancellation must not abort a newer startup. Cancellation on a non-YouTube page must not affect its page translation session.
+
+For the same-document navigation test, wait until Chromium receives the mock server's SSE headers while the response body is stalled.
+Switch videos and confirm that the server records the abort of that request within five seconds.
 
 Recovery and subtitle batch deadlines are internal constants. The background attempt has a 30-second deadline; content allows one additional second for delivery of its result. No new settings, permissions, persisted caption data, or background keep-alive loop are required.
 

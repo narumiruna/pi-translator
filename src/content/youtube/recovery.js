@@ -91,8 +91,12 @@ export function createSubtitleRecovery(options) {
 		onAttempt?.(attempts);
 		pending = waitForAbortable(
 			Promise.resolve().then(() => {
-				lastAttemptAt = Date.now();
-				return sendStart(request);
+				try {
+					return sendStart(request);
+				} finally {
+					// Measure from dispatch, without waiting for the response.
+					lastAttemptAt = Date.now();
+				}
 			}),
 			attemptController.signal,
 		)

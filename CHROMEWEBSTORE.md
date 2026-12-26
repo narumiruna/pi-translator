@@ -18,7 +18,7 @@ Click the toolbar icon to translate a page, or select a passage and choose **Tra
 Read translated text beside the original pages of a PDF with selectable text.
 On YouTube, show translated captions alone or with the original captions.
 
-Choose a target language and connect your provider in the extension settings before translating.
+Choose a target language, provider, and model in the extension settings before translating.
 Set how many translation requests can run at once across tabs for each provider.
 Text you translate goes to that provider.
 PDF files and passwords stay in your browser.
@@ -64,6 +64,7 @@ Use [GitHub Issues](https://github.com/narumiruna/pi-translator/issues) for supp
 
 | Version | Date | Evidence |
 | --- | --- | --- |
+| Unreleased | 2026-12-25 | Refresh the model catalog and keep saved OpenAI GPT-5 and o3 selections. |
 | Unreleased | 2026-12-25 | Add a shared translation request limit for each provider, with no new permissions. |
 | 0.3.0 | 2026-12-24 | [GitHub Release](https://github.com/narumiruna/pi-translator/releases/tag/v0.3.0); store submission not confirmed. |
 | 0.1.6 | 2026-12-07 | Version and update date shown on the public listing on 2026-12-24. |
