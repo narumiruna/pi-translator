@@ -1,5 +1,20 @@
 # pi-translator
 
+## 0.4.0
+
+### Minor Changes
+
+- [#88](https://github.com/narumiruna/pi-translator/pull/88) [`909c76f`](https://github.com/narumiruna/pi-translator/commit/909c76f968b8fbd44c932561e0819328cc8c7392) Thanks [@narumiruna](https://github.com/narumiruna)! - Set the maximum number of simultaneous translation requests for each provider.
+  Tabs now share a default limit of five, with priority for selected text and current captions.
+
+### Patch Changes
+
+- [#90](https://github.com/narumiruna/pi-translator/pull/90) [`fbaa8a4`](https://github.com/narumiruna/pi-translator/commit/fbaa8a43574a134e57868e3f2a1827f913c56a46) Thanks [@narumiruna](https://github.com/narumiruna)! - Refresh the model catalog and preserve saved OpenAI GPT-5 and o3 model IDs.
+  Changing credentials no longer replaces an unavailable model automatically.
+  If your provider no longer accepts a model, choose another one in Settings.
+  
+  Keep automatic YouTube subtitle recovery requests at least ten seconds apart.
+
 ## 0.3.1
 
 ### Patch Changes
