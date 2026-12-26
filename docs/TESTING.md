@@ -350,7 +350,10 @@ For a production-browser check:
 7. Seek during recovery, then navigate to a different video before a delayed recovery completes. Confirm that old startup, result, failure, and diagnostic messages cannot change the new video.
 8. Test both subtitle display modes. Confirm that untranslated native segments remain readable and that completed offscreen translations can still enter the cache.
 9. Seek through cues beyond 10 and 20 minutes. This tests timeline handling; it is not evidence of 20 minutes of continuous playback.
-10. Force recovery to fail three times. Confirm that attempts start at least ten seconds apart, automatic recovery stops after the third failure, and a player-control click can restart it. Successful startup alone must not reset the retry budget; successful translation delivery can reset it.
+10. Force recovery to fail three times.
+    Confirm that the actual startup messages are sent at least ten seconds apart, even when message preparation takes longer on the first attempt.
+    Confirm that automatic recovery stops after the third failure and a player-control click can restart it.
+    Successful startup alone must not reset the retry budget; successful translation delivery can reset it.
 11. Copy diagnostics after each injected fault. Confirm that the report identifies the failure stage without API keys, prompts, source captions, response bodies, or signed caption URLs.
 
 Navigation, content teardown, and terminal failure send cancellation scoped to the old session or startup request. A delayed cancellation must not abort a newer startup. Cancellation on a non-YouTube page must not affect its page translation session.

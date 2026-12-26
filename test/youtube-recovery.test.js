@@ -103,6 +103,21 @@ test("diagnostic work cannot shorten the ten-second interval between actual star
 	recovery.cancel();
 });
 
+test("time spent preparing the first message cannot shorten the retry interval", async () => {
+	vi.useFakeTimers();
+	const starts = [];
+	const f = fixture(async () => {
+		if (starts.length === 0) vi.advanceTimersByTime(1);
+		starts.push(Date.now());
+		return { ok: false, retryable: true };
+	});
+	await f.recovery.recover();
+	await vi.advanceTimersByTimeAsync(10000);
+	assert.equal(starts.length, 2);
+	assert.equal(starts[1] - starts[0], 10000);
+	f.recovery.cancel();
+});
+
 test("navigation and cleanup ignore an in-flight recovery response", async () => {
 	let resolve;
 	const f = fixture(
