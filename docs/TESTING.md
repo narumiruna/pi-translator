@@ -355,6 +355,9 @@ For a production-browser check:
 
 Navigation, content teardown, and terminal failure send cancellation scoped to the old session or startup request. A delayed cancellation must not abort a newer startup. Cancellation on a non-YouTube page must not affect its page translation session.
 
+For the same-document navigation test, wait until Chromium receives the mock server's SSE headers while the response body is stalled.
+Switch videos and confirm that the server records the abort of that request within five seconds.
+
 Recovery and subtitle batch deadlines are internal constants. The background attempt has a 30-second deadline; content allows one additional second for delivery of its result. No new settings, permissions, persisted caption data, or background keep-alive loop are required.
 
 ### Automated evidence (2026-10-21)

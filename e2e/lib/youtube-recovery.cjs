@@ -324,30 +324,31 @@ async function runYoutubeRecoveryCases(options) {
 	const navigation = await openCase();
 	try {
 		await waitFor(() => mockApiServer.getActiveResponseCount() === 0);
-		const abortsBefore = mockApiServer.getAbortedResponseCount();
-		const requestsBefore = mockApiServer.getResponseRequestCount();
-		mockApiServer.delayNextResponses(10000);
-		await installCaptionFixture(
-			navigation.page,
-			unique("Pending request before healthy navigation"),
-		);
-		await waitFor(
-			() => mockApiServer.getResponseRequestCount() > requestsBefore,
-		);
+		const requestIndex = mockApiServer.getResponseRequestCount();
+		// Before headers, Chromium can reject fetch but leave the server socket open.
+		mockApiServer.stallNextResponses();
+		await Promise.all([
+			context.waitForEvent(
+				"response",
+				(response) => response.url() === `${mockApiServer.baseUrl}/responses`,
+			),
+			installCaptionFixture(
+				navigation.page,
+				unique("Pending request before healthy navigation"),
+			),
+		]);
+		assert.ok(mockApiServer.getRequests()[requestIndex].stalled);
 		assert.equal(mockApiServer.getActiveResponseCount(), 1);
 		const navigatedAt = Date.now();
 		await navigation.page.evaluate(() => {
 			history.pushState({}, "", "/watch?v=healthy-navigation");
 			window.dispatchEvent(new Event("yt-navigate-finish"));
 		});
-		await waitFor(
-			() => mockApiServer.getAbortedResponseCount() > abortsBefore,
-			{
-				timeoutMs: 5000,
-				timeoutMessage:
-					"Healthy SPA navigation did not abort the old API connection before its deadline.",
-			},
-		);
+		await waitFor(() => mockApiServer.getRequests()[requestIndex].aborted, {
+			timeoutMs: 5000,
+			timeoutMessage:
+				"Healthy SPA navigation did not abort the old API connection before its deadline.",
+		});
 		assert.ok(Date.now() - navigatedAt < 5000);
 		await waitFor(
 			async () =>
